@@ -1,0 +1,8 @@
+"""Реализации портов: адаптеры к внешнему миру.
+
+Файлы, БД, сеть. Доменных правил здесь нет — правила в beta.
+"""
+
+from __future__ import annotations
+
+from hellen_storage.delta.public.axis_compat import AxisStorageAdapter as AxisStorageAdapter
