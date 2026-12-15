@@ -132,4 +132,32 @@ class IEntitySource(ABC):
     def scan(self) -> AsyncIterator[Entity]: ...
 
 
-__all__ = ["IEntitySource", "IReferenceIndex", "ISimilarityIndex", "IStorageEngine"]
+class IProvider(ABC):
+    """Живой read-only источник объектов."""
+
+    @abstractmethod
+    def describe(self) -> str: ...
+
+    @abstractmethod
+    def capabilities(self) -> frozenset[StorageCapability]: ...
+
+    @abstractmethod
+    async def get_schema(self) -> StorageSchema: ...
+
+    @abstractmethod
+    async def get(self, entity_id: EntityId) -> Entity | None: ...
+
+    @abstractmethod
+    async def fetch_many(self, ids: Sequence[EntityId]) -> tuple[Entity, ...]: ...
+
+    @abstractmethod
+    async def query(self, query: Query) -> QueryResult: ...
+
+
+__all__ = [
+    "IEntitySource",
+    "IProvider",
+    "IReferenceIndex",
+    "ISimilarityIndex",
+    "IStorageEngine",
+]

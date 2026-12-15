@@ -20,6 +20,18 @@
 Этот срез **не меняет** `hellen-axis`: его API, тесты и реализации
 остаются рабочими.
 
+## Статус
+
+- Срез 1: port + compatibility adapter — **сделано**.
+- Срез 2: contract-kit перенесён в `hellen_storage.iota.public.contract_kit`
+  (storage/reference/similarity/policy/provider) — **сделано**.
+- Срез 3: `MemoryStorage` перенесён в
+  `hellen_storage.delta.public.memory` — **сделано**; тесты идут через
+  новый порт и собственный contract-kit.
+- JSON/SQLite — **следующий срез**.
+- `hellen-axis` storage/contract-kit пока остаются legacy-совместимостью
+  для старых тестов/потребителей; обратного импорта `hellen-storage` нет.
+
 ## Срез 1 (сделано здесь)
 
 1. `hellen-storage` создан через `hellen-omicron`.
@@ -38,21 +50,30 @@
 
 ## Следующие срезы
 
-### Срез 2: перенести контрактные наборы
+### Срез 2: contract-kit
 
-- перенести/адаптировать `run_storage_contract` (и при необходимости
-  reference/similarity contract) в `hellen-storage`;
-- contract-kit не должен импортировать физические реализации;
-- `hellen-axis` оставляет старый contract-kit как deprecated re-export на
-  время миграции.
+Сделано:
 
-### Срез 3: перенести MemoryStorage
+- `hellen_storage.iota.public.contract_kit` содержит
+  `run_storage_contract`, `run_policy_contract`,
+  `run_reference_index_contract`, `run_similarity_index_contract`,
+  `run_provider_contract`;
+- контрактные типы используют новые `hellen_storage` ports;
+- embeddings-утилиты скопированы в `hellen_storage.iota.public.embeddings`;
+- `hellen-axis` contract-kit остаётся legacy-версией до переключения
+  потребителей.
 
-- перенести `MemoryStorage` в `hellen_storage.delta`;
-- параметризовать контрактные тесты;
-- сравнить поведение с axis-версией (revisions, tombstones, artifacts,
-  references, policies);
-- axis-версию оставить re-export/обёрткой до переключения потребителей.
+### Срез 3: MemoryStorage
+
+Сделано:
+
+- `hellen_storage.delta.public.memory.MemoryStorage` реализует новые
+  `IStorageEngine`, `IReferenceIndex`, `ISimilarityIndex`;
+- `StorageResolver.make_memory_storage`;
+- тесты через новый порт и storage contract-kit;
+- `MemoryStorage` пока импортирует embeddings из
+  `hellen_axis.psi.contracts.iota` — это остаток до переноса embeddings
+  в следующий срез.
 
 ### Срез 4: JSON/SQLite
 

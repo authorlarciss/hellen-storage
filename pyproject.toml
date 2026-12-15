@@ -97,6 +97,7 @@ ignore_imports = [
     "hellen_storage.psi.contracts.** -> hellen_storage.alpha.**",
     "hellen_storage.psi.contracts.** -> hellen_storage.beta.**",
     "hellen_storage.psi.contracts.** -> hellen_storage.delta.**",
+    "hellen_storage.psi.contracts.** -> hellen_storage.iota.**",
     "hellen_storage.psi.contracts.** -> hellen_storage.gamma.**",
     "hellen_storage.psi.contracts.** -> hellen_storage.mu.**",
     "hellen_storage.psi.contracts.** -> hellen_storage.sigma.**"

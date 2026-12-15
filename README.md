@@ -19,6 +19,9 @@
 См. [`lambda/EXTRACTION.md`](lambda/EXTRACTION.md): port → contract-kit →
 Memory → JSON/SQLite → переключение потребителей.
 
+Статус: port, contract-kit и `MemoryStorage` уже в `hellen-storage`;
+JSON/SQLite — следующий срез.
+
 ## Проверка
 
 ```bash
