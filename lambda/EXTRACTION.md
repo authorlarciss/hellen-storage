@@ -28,9 +28,12 @@
 - Срез 3: `MemoryStorage` перенесён в
   `hellen_storage.delta.public.memory` — **сделано**; тесты идут через
   новый порт и собственный contract-kit.
-- JSON/SQLite — **следующий срез**.
-- `hellen-axis` storage/contract-kit пока остаются legacy-совместимостью
-  для старых тестов/потребителей; обратного импорта `hellen-storage` нет.
+- Срез 4: `JsonStorage`, `SqliteStorage`, codec и `StorageResolver`
+  перенесены в `hellen-storage` — **сделано**; тесты через новый порт и
+  storage contract-kit.
+- Потребители (`hellen-harness`, `hellen-agora`) переключаются на
+  `hellen_storage`; `hellen-axis` storage/contract-kit пока остаются
+  legacy-совместимостью; обратного импорта `hellen-storage` нет.
 
 ## Срез 1 (сделано здесь)
 
@@ -74,6 +77,8 @@
 - `MemoryStorage` пока импортирует embeddings из
   `hellen_axis.psi.contracts.iota` — это остаток до переноса embeddings
   в следующий срез.
+- `JsonStorage`/`SqliteStorage` перенесены, codec — в
+  `hellen_storage.iota.public.codec`.
 
 ### Срез 4: JSON/SQLite
 
