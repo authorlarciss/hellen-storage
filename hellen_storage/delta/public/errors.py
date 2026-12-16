@@ -15,6 +15,18 @@ class StorageQueryError(Exception):
         super().__init__("; ".join(str(error) for error in self.errors))
 
 
+class BlobError(ValueError):
+    """Базовая ошибка blob storage."""
+
+
+class BlobIntegrityError(BlobError):
+    """Содержимое или метаданные блоба не прошли проверку."""
+
+
+class BlobQuotaError(BlobError):
+    """Запись блоба превышает настроенную квоту."""
+
+
 class UnsupportedCapabilityError(RuntimeError):
     """Запрошена операция, которой у backend нет."""
 
@@ -23,4 +35,10 @@ class UnsupportedCapabilityError(RuntimeError):
         super().__init__(f"backend does not support {capability.value!r}")
 
 
-__all__ = ["StorageQueryError", "UnsupportedCapabilityError"]
+__all__ = [
+    "BlobError",
+    "BlobIntegrityError",
+    "BlobQuotaError",
+    "StorageQueryError",
+    "UnsupportedCapabilityError",
+]

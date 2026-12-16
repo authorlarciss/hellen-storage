@@ -45,7 +45,7 @@ name = "hellen-storage"
 domain = "storage"
 primary_role = "delta"
 modules = ["alpha", "beta", "delta", "epsilon", "gamma", "iota", "mu", "sigma", "zeta", "psi"]
-provides = ["IStorageEngine"]
+provides = ["IStorageEngine", "IBlobStore"]
 consumes = []
 
 [tool.ruff]
