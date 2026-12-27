@@ -1,6 +1,9 @@
 """Контракт alpha для внешнего использования."""
 
+from hellen_storage.alpha.public import BlobGcReport as BlobGcReport
 from hellen_storage.alpha.public import BlobRef as BlobRef
+from hellen_storage.alpha.public import BlobStats as BlobStats
+from hellen_storage.alpha.public import GcReport as GcReport
 from hellen_storage.alpha.public import IBlobStore as IBlobStore
 from hellen_storage.alpha.public import Identity as Identity
 from hellen_storage.alpha.public import IEntitySource as IEntitySource

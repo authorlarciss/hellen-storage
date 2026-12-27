@@ -5,6 +5,7 @@ from __future__ import annotations
 import hashlib
 import json
 import os
+import secrets
 import tempfile
 from pathlib import Path
 
@@ -14,6 +15,7 @@ from hellen_storage.delta.public.errors import (
 )
 from hellen_storage.psi.contracts.alpha import (
     BlobRef,
+    BlobStats,
     IBlobStore,
     validate_media_type,
     validate_sha256,
@@ -143,6 +145,18 @@ class MemoryBlobStore(IBlobStore):
         key = validate_sha256(sha256)
         return self._blobs.pop(key, None) is not None
 
+    async def list_refs(self) -> tuple[BlobRef, ...]:
+        return tuple(sorted((ref for ref, _ in self._blobs.values()), key=lambda ref: ref.sha256))
+
+    async def stats(self) -> BlobStats:
+        return BlobStats(
+            count=len(self._blobs),
+            total_bytes=sum(ref.size for ref, _ in self._blobs.values()),
+            max_blob_size=self._max_blob_size,
+            max_total_size=self._max_total_size,
+            max_blobs=self._max_blobs,
+        )
+
     async def count(self) -> int:
         return len(self._blobs)
 
@@ -211,6 +225,8 @@ class FileBlobStore(IBlobStore):
         key = validate_sha256(sha256)
         content_path = self._blobs_dir / f"{key}.bin"
         meta_path = self._blobs_dir / f"{key}.json"
+        if content_path.is_symlink() or meta_path.is_symlink():
+            raise BlobIntegrityError(f"refusing to read symlink for blob {key}")
         content_exists = content_path.exists()
         meta_exists = meta_path.exists()
         if not content_exists and not meta_exists:
@@ -232,18 +248,55 @@ class FileBlobStore(IBlobStore):
             raise BlobIntegrityError(f"blob {key} sha256 mismatch: actual {actual_sha256}")
         return ref, raw
 
-    def _current_usage(self) -> tuple[int, int]:
+    def _candidate_keys(self) -> tuple[str, ...]:
         if not self._blobs_dir.exists():
-            return 0, 0
+            return ()
+        keys: list[str] = []
+        for path in self._blobs_dir.glob("*.bin"):
+            if path.is_symlink() or not path.is_file():
+                continue
+            try:
+                key = validate_sha256(path.name.removesuffix(".bin"))
+            except ValueError:
+                continue
+            keys.append(key)
+        return tuple(sorted(keys))
+
+    def _current_usage(self) -> tuple[int, int]:
         total = 0
         count = 0
-        for path in self._blobs_dir.glob("*.bin"):
+        for key in self._candidate_keys():
+            path = self._blobs_dir / f"{key}.bin"
             try:
                 total += path.stat().st_size
             except FileNotFoundError:
                 continue
             count += 1
         return total, count
+
+    def _atomic_delete(self, sha256: str) -> bool:
+        key = validate_sha256(sha256)
+        content_path = self._blobs_dir / f"{key}.bin"
+        meta_path = self._blobs_dir / f"{key}.json"
+        if content_path.is_symlink() or meta_path.is_symlink():
+            raise BlobIntegrityError(f"refusing to delete symlink for blob {key}")
+        content_existed = content_path.exists()
+        existing = [path for path in (content_path, meta_path) if path.exists()]
+        if not existing:
+            return False
+        moved: list[tuple[Path, Path]] = []
+        try:
+            for path in existing:
+                tombstone = path.with_name(f".{path.name}.{os.getpid()}.{secrets.token_hex(4)}.tmp")
+                os.replace(path, tombstone)
+                moved.append((path, tombstone))
+        except BaseException:
+            for original, tombstone in reversed(moved):
+                os.replace(tombstone, original)
+            raise
+        for _, tombstone in moved:
+            tombstone.unlink(missing_ok=True)
+        return content_existed
 
     async def put(self, data: bytes, media_type: str) -> BlobRef:
         raw = _normalize_bytes(data)
@@ -291,19 +344,29 @@ class FileBlobStore(IBlobStore):
         loaded = self._read_verified(sha256)
         return None if loaded is None else loaded[0]
 
+    async def list_refs(self) -> tuple[BlobRef, ...]:
+        refs: list[BlobRef] = []
+        for key in self._candidate_keys():
+            loaded = self._read_verified(key)
+            if loaded is not None:
+                refs.append(loaded[0])
+        return tuple(refs)
+
+    async def stats(self) -> BlobStats:
+        refs = await self.list_refs()
+        return BlobStats(
+            count=len(refs),
+            total_bytes=sum(ref.size for ref in refs),
+            max_blob_size=self._max_blob_size,
+            max_total_size=self._max_total_size,
+            max_blobs=self._max_blobs,
+        )
+
     async def delete(self, sha256: str) -> bool:
-        key = validate_sha256(sha256)
-        content_path = self._blobs_dir / f"{key}.bin"
-        meta_path = self._blobs_dir / f"{key}.json"
-        existed = content_path.exists()
-        content_path.unlink(missing_ok=True)
-        meta_path.unlink(missing_ok=True)
-        return existed
+        return self._atomic_delete(sha256)
 
     async def count(self) -> int:
-        if not self._blobs_dir.exists():
-            return 0
-        return sum(1 for _ in self._blobs_dir.glob("*.bin"))
+        return len(self._candidate_keys())
 
 
 __all__ = ["FileBlobStore", "MemoryBlobStore"]

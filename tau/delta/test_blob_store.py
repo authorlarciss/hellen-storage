@@ -85,18 +85,16 @@ async def test_blob_mime_validation(store: IBlobStore) -> None:
         BlobRef(sha256=sha(b"x"), media_type="text/plain", size=-1)
 
 
-async def test_blob_quotas() -> None:
+async def test_blob_quotas(tmp_path: Path) -> None:
     store = MemoryBlobStore(max_blob_size=4)
     await store.put(b"1234", "text/plain")
     with pytest.raises(BlobQuotaError):
         await store.put(b"12345", "text/plain")
 
-    total = FileBlobStore(Path("/tmp/unused"), max_total_size=5)
-    # /tmp/unused is never touched until put; use tmp_path in real test below
-    assert total is not None
-
-    quota_total = FileBlobStore(Path("/tmp/hellen-blob-quota-test"), max_total_size=5)
-    assert quota_total is not None
+    file_store = FileBlobStore(tmp_path / "quota", max_blob_size=4)
+    await file_store.put(b"1234", "text/plain")
+    with pytest.raises(BlobQuotaError):
+        await file_store.put(b"12345", "text/plain")
 
 
 async def test_blob_total_and_count_quotas(tmp_path: Path) -> None:
