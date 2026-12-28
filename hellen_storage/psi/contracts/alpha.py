@@ -3,6 +3,8 @@
 from hellen_storage.alpha.public import BlobGcReport as BlobGcReport
 from hellen_storage.alpha.public import BlobRef as BlobRef
 from hellen_storage.alpha.public import BlobStats as BlobStats
+from hellen_storage.alpha.public import EmbeddingDType as EmbeddingDType
+from hellen_storage.alpha.public import EmbeddingRef as EmbeddingRef
 from hellen_storage.alpha.public import GcReport as GcReport
 from hellen_storage.alpha.public import IBlobStore as IBlobStore
 from hellen_storage.alpha.public import Identity as Identity
@@ -13,3 +15,22 @@ from hellen_storage.alpha.public import ISimilarityIndex as ISimilarityIndex
 from hellen_storage.alpha.public import IStorageEngine as IStorageEngine
 from hellen_storage.alpha.public.blob import validate_media_type as validate_media_type
 from hellen_storage.alpha.public.blob import validate_sha256 as validate_sha256
+from hellen_storage.alpha.public.embedding import (
+    created_at_from_derivation as created_at_from_derivation,
+)
+from hellen_storage.alpha.public.embedding import derive_created_at as derive_created_at
+from hellen_storage.alpha.public.embedding import derive_dimension as derive_dimension
+from hellen_storage.alpha.public.embedding import derive_model_key as derive_model_key
+from hellen_storage.alpha.public.embedding import derive_source_hash as derive_source_hash
+from hellen_storage.alpha.public.embedding import dimension_from_artifact as dimension_from_artifact
+from hellen_storage.alpha.public.embedding import (
+    dimension_from_artifact_ref as dimension_from_artifact_ref,
+)
+from hellen_storage.alpha.public.embedding import (
+    model_key_from_derivation as model_key_from_derivation,
+)
+from hellen_storage.alpha.public.embedding import (
+    source_hash_from_artifact as source_hash_from_artifact,
+)
+from hellen_storage.alpha.public.embedding import source_hash_of as source_hash_of
+from hellen_storage.alpha.public.embedding import validate_model_key as validate_model_key

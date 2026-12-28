@@ -5,6 +5,22 @@ from hellen_storage.alpha.public.blob import BlobRef as BlobRef
 from hellen_storage.alpha.public.blob import BlobStats as BlobStats
 from hellen_storage.alpha.public.blob import GcReport as GcReport
 from hellen_storage.alpha.public.blob import IBlobStore as IBlobStore
+from hellen_storage.alpha.public.embedding import EmbeddingDType as EmbeddingDType
+from hellen_storage.alpha.public.embedding import EmbeddingRef as EmbeddingRef
+from hellen_storage.alpha.public.embedding import (
+    created_at_from_derivation as created_at_from_derivation,
+)
+from hellen_storage.alpha.public.embedding import dimension_from_artifact as dimension_from_artifact
+from hellen_storage.alpha.public.embedding import (
+    dimension_from_artifact_ref as dimension_from_artifact_ref,
+)
+from hellen_storage.alpha.public.embedding import (
+    model_key_from_derivation as model_key_from_derivation,
+)
+from hellen_storage.alpha.public.embedding import (
+    source_hash_from_artifact as source_hash_from_artifact,
+)
+from hellen_storage.alpha.public.embedding import source_hash_of as source_hash_of
 from hellen_storage.alpha.public.storage import IEntitySource as IEntitySource
 from hellen_storage.alpha.public.storage import IProvider as IProvider
 from hellen_storage.alpha.public.storage import IReferenceIndex as IReferenceIndex
@@ -13,6 +29,8 @@ from hellen_storage.alpha.public.storage import IStorageEngine as IStorageEngine
 from hellen_storage.alpha.public.types import Identity as Identity
 
 __all__ = [
+    "EmbeddingDType",
+    "EmbeddingRef",
     "BlobGcReport",
     "BlobRef",
     "BlobStats",
