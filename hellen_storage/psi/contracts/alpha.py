@@ -1,5 +1,11 @@
 """Контракт alpha для внешнего использования."""
 
+from hellen_axis.psi.contracts.alpha import ARCHIVE_ID_AXIS_NAME as ARCHIVE_ID_AXIS_NAME
+from hellen_axis.psi.contracts.alpha import ARCHIVE_ID_MAX_LENGTH as ARCHIVE_ID_MAX_LENGTH
+from hellen_axis.psi.contracts.alpha import ARCHIVE_ID_RE as ARCHIVE_ID_RE
+from hellen_axis.psi.contracts.alpha import DEFAULT_ARCHIVE_ID as DEFAULT_ARCHIVE_ID
+from hellen_axis.psi.contracts.alpha import validate_archive_id as validate_archive_id
+
 from hellen_storage.alpha.public import BlobGcReport as BlobGcReport
 from hellen_storage.alpha.public import BlobRef as BlobRef
 from hellen_storage.alpha.public import BlobStats as BlobStats
