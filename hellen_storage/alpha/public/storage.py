@@ -12,6 +12,7 @@ from collections.abc import AsyncIterator, Sequence
 from typing import BinaryIO
 
 from hellen_axis.psi.contracts.alpha import (
+    DEFAULT_ARCHIVE_ID,
     Artifact,
     ArtifactRef,
     ArtifactWrite,
@@ -49,20 +50,30 @@ class IStorageEngine(ABC):
     async def bulk_upsert(self, entities: Sequence[Entity]) -> list[DomainError]: ...
 
     @abstractmethod
-    async def get(self, entity_id: EntityId) -> Entity | None: ...
+    async def get(
+        self, entity_id: EntityId, archive_id: str = DEFAULT_ARCHIVE_ID
+    ) -> Entity | None: ...
 
     @abstractmethod
-    async def fetch_many(self, ids: Sequence[EntityId]) -> tuple[Entity, ...]: ...
+    async def fetch_many(
+        self, ids: Sequence[EntityId], archive_id: str = DEFAULT_ARCHIVE_ID
+    ) -> tuple[Entity, ...]: ...
+
+    @abstractmethod
+    async def delete(self, entity_id: EntityId, archive_id: str = DEFAULT_ARCHIVE_ID) -> bool: ...
+
+    @abstractmethod
+    async def exists(self, entity_id: EntityId, archive_id: str = DEFAULT_ARCHIVE_ID) -> bool: ...
 
     @abstractmethod
     async def query(self, query: Query, *, archive_id: str | None = None) -> QueryResult: ...
 
     @abstractmethod
-    async def count(self) -> int: ...
+    async def count(self, archive_id: str | None = DEFAULT_ARCHIVE_ID) -> int: ...
 
     @abstractmethod
     async def list_entities(
-        self, include_deleted: bool = False, archive_id: str | None = None
+        self, include_deleted: bool = False, archive_id: str | None = DEFAULT_ARCHIVE_ID
     ) -> tuple[Entity, ...]: ...
 
     @abstractmethod
@@ -106,6 +117,7 @@ class IReferenceIndex(ABC):
         axes: Sequence[str] | None = None,
         *,
         include_deleted: bool = False,
+        archive_id: str = DEFAULT_ARCHIVE_ID,
     ) -> tuple[ReferenceLink, ...]: ...
 
 

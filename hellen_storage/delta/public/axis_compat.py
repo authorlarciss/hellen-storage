@@ -10,6 +10,7 @@ from collections.abc import Sequence
 from typing import BinaryIO
 
 from hellen_axis.psi.contracts.alpha import (
+    DEFAULT_ARCHIVE_ID,
     Artifact,
     ArtifactRef,
     ArtifactWrite,
@@ -50,20 +51,28 @@ class AxisStorageAdapter(IStorageEngine, AxisStorageEngine):
     async def bulk_upsert(self, entities: Sequence[Entity]) -> list[DomainError]:
         return await self._legacy.bulk_upsert(entities)
 
-    async def get(self, entity_id: EntityId) -> Entity | None:
-        return await self._legacy.get(entity_id)
+    async def get(self, entity_id: EntityId, archive_id: str = DEFAULT_ARCHIVE_ID) -> Entity | None:
+        return await self._legacy.get(entity_id, archive_id=archive_id)
 
-    async def fetch_many(self, ids: Sequence[EntityId]) -> tuple[Entity, ...]:
-        return await self._legacy.fetch_many(ids)
+    async def fetch_many(
+        self, ids: Sequence[EntityId], archive_id: str = DEFAULT_ARCHIVE_ID
+    ) -> tuple[Entity, ...]:
+        return await self._legacy.fetch_many(ids, archive_id=archive_id)
+
+    async def delete(self, entity_id: EntityId, archive_id: str = DEFAULT_ARCHIVE_ID) -> bool:
+        return await self._legacy.delete(entity_id, archive_id=archive_id)
+
+    async def exists(self, entity_id: EntityId, archive_id: str = DEFAULT_ARCHIVE_ID) -> bool:
+        return await self._legacy.exists(entity_id, archive_id=archive_id)
 
     async def query(self, query: Query, *, archive_id: str | None = None) -> QueryResult:
         return await self._legacy.query(query, archive_id=archive_id)
 
-    async def count(self) -> int:
-        return await self._legacy.count()
+    async def count(self, archive_id: str | None = DEFAULT_ARCHIVE_ID) -> int:
+        return await self._legacy.count(archive_id=archive_id)
 
     async def list_entities(
-        self, include_deleted: bool = False, archive_id: str | None = None
+        self, include_deleted: bool = False, archive_id: str | None = DEFAULT_ARCHIVE_ID
     ) -> tuple[Entity, ...]:
         return await self._legacy.list_entities(
             include_deleted=include_deleted, archive_id=archive_id

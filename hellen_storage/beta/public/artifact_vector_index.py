@@ -212,7 +212,7 @@ class ArtifactVectorIndexBuilder:
 
     async def _collect_entity_refs(self) -> dict[str, tuple[ArtifactRef, ...]]:
         """Найти embedding ArtifactRef'ы с ролью через entity artifacts."""
-        entities = await self._storage.list_entities()
+        entities = await self._storage.list_entities(archive_id=None)
         by_hash: dict[str, list[ArtifactRef]] = {}
         for entity in entities:
             for role, reference in entity.artifacts.items():
