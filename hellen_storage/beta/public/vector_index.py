@@ -3,17 +3,19 @@
 from __future__ import annotations
 
 import math
-from collections.abc import Callable, Iterable, Mapping, Sequence
+from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass
 from typing import cast
 
 from hellen_storage.psi.contracts.alpha import (
     EmbeddingRef,
+    IVectorIndex,
+    VectorFilter,
+    VectorHit,
+    VectorIndexStats,
     validate_model_key,
     validate_sha256,
 )
-
-VectorFilter = Callable[[EmbeddingRef], bool]
 
 
 def _cosine(left: Sequence[float], right: Sequence[float]) -> float:
@@ -69,56 +71,12 @@ def _validate_min_score(min_score: float | None) -> float | None:
 
 
 @dataclass(frozen=True, slots=True)
-class VectorHit:
-    """Результат exact vector search."""
-
-    ref: EmbeddingRef
-    score: float
-
-    def __post_init__(self) -> None:
-        if not isinstance(self.ref, EmbeddingRef):
-            raise TypeError("vector hit ref must be EmbeddingRef")
-        if isinstance(self.score, bool) or not isinstance(self.score, int | float):
-            raise TypeError("vector hit score must be a number")
-        score = float(self.score)
-        if not math.isfinite(score):
-            raise ValueError("vector hit score must be finite")
-        if not -1.0 <= score <= 1.0:
-            raise ValueError("vector hit score must be in [-1, 1]")
-        object.__setattr__(self, "score", score)
-
-    @property
-    def content_hash(self) -> str:
-        return self.ref.content_hash
-
-    @property
-    def model_key(self) -> str:
-        return self.ref.model_key
-
-    @property
-    def source_hash(self) -> str:
-        return self.ref.source_hash
-
-    @property
-    def dimension(self) -> int:
-        return self.ref.dimension
-
-    @property
-    def id(self) -> str:
-        return self.ref.content_hash
-
-    @property
-    def embedding_ref(self) -> EmbeddingRef:
-        return self.ref
-
-
-@dataclass(frozen=True, slots=True)
 class _IndexedVector:
     ref: EmbeddingRef
     vector: tuple[float, ...]
 
 
-class ExactVectorIndex:
+class ExactVectorIndex(IVectorIndex):
     """Brute-force cosine index с партиционированием по model_key.
 
     Индекс — производная projection: source of truth остаётся
@@ -202,7 +160,7 @@ class ExactVectorIndex:
         k: int = 10,
         filters: VectorFilter | None = None,
         min_score: float | None = None,
-    ) -> tuple[VectorHit, ...]:
+    ) -> tuple[VectorHit[EmbeddingRef], ...]:
         """Exact cosine search в пространстве одной model_key."""
         target_model = validate_model_key(model_key)
         if isinstance(k, bool) or not isinstance(k, int) or k < 1:
@@ -229,7 +187,7 @@ class ExactVectorIndex:
                 f"expected {expected_dimension}, got {len(query)}"
             )
 
-        hits: list[VectorHit] = []
+        hits: list[VectorHit[EmbeddingRef]] = []
         for entry in selected:
             if filters is not None and not filters(entry.ref):
                 continue
@@ -239,6 +197,16 @@ class ExactVectorIndex:
             hits.append(VectorHit(ref=entry.ref, score=score))
         hits.sort(key=lambda hit: (-hit.score, hit.ref.content_hash))
         return tuple(hits[:k])
+
+    def stats(self) -> VectorIndexStats:
+        model_keys = tuple(sorted({entry.ref.model_key for entry in self._entries.values()}))
+        dimensions = tuple(sorted({entry.ref.dimension for entry in self._entries.values()}))
+        return VectorIndexStats(
+            count=len(self._entries),
+            models=len(model_keys),
+            model_keys=model_keys,
+            dimensions=dimensions,
+        )
 
     def rebuild(
         self,
@@ -307,4 +275,5 @@ __all__ = [
     "ExactVectorIndex",
     "VectorFilter",
     "VectorHit",
+    "VectorIndexStats",
 ]

@@ -193,3 +193,41 @@ def test_rebuild_from_refs_and_vectors() -> None:
 
     index.rebuild({a: (1.0, 0.0)})
     assert index.list_refs() == (a,)
+
+
+def test_exact_vector_index_implements_public_interface() -> None:
+    from hellen_storage.psi.contracts.alpha import (
+        IVectorIndex,
+        VectorIndexStats,
+    )
+    from hellen_storage.psi.contracts.alpha import VectorHit as PublicVectorHit
+
+    assert issubclass(ExactVectorIndex, IVectorIndex)
+    index: IVectorIndex = ExactVectorIndex()
+    assert isinstance(index, IVectorIndex)
+    assert index.stats() == VectorIndexStats(count=0, models=0)
+
+    a = ref_for("interface-a", model_key="m1@1")
+    b = ref_for("interface-b", model_key="m2@1", dimension=3)
+    index.upsert(a, (1.0, 0.0))
+    index.upsert(b, (0.0, 1.0, 0.0))
+    refs = index.list_refs()
+    assert refs == tuple(sorted((a, b), key=lambda ref: (ref.model_key, ref.content_hash)))
+
+    hits = index.search([1.0, 0.0], "m1@1")
+    assert len(hits) == 1
+    assert isinstance(hits[0], PublicVectorHit)
+    assert hits[0].ref == a
+
+    stats = index.stats()
+    assert stats.count == 2
+    assert stats.models == 2
+    assert stats.model_keys == ("m1@1", "m2@1")
+    assert stats.dimensions == (2, 3)
+
+    assert index.delete(a.content_hash, "m1@1") is True
+    assert index.stats().count == 1
+    index.rebuild([(a, (1.0, 0.0))])
+    assert index.list_refs() == (a,)
+    index.clear()
+    assert index.stats() == VectorIndexStats(count=0, models=0)

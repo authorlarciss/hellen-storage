@@ -27,8 +27,13 @@ from hellen_storage.alpha.public.storage import IReferenceIndex as IReferenceInd
 from hellen_storage.alpha.public.storage import ISimilarityIndex as ISimilarityIndex
 from hellen_storage.alpha.public.storage import IStorageEngine as IStorageEngine
 from hellen_storage.alpha.public.types import Identity as Identity
+from hellen_storage.alpha.public.vector_index import IVectorIndex as IVectorIndex
+from hellen_storage.alpha.public.vector_index import VectorFilter as VectorFilter
+from hellen_storage.alpha.public.vector_index import VectorHit as VectorHit
+from hellen_storage.alpha.public.vector_index import VectorIndexStats as VectorIndexStats
 
 __all__ = [
+    "IVectorIndex",
     "EmbeddingDType",
     "EmbeddingRef",
     "BlobGcReport",
@@ -41,5 +46,8 @@ __all__ = [
     "IReferenceIndex",
     "ISimilarityIndex",
     "IStorageEngine",
+    "VectorFilter",
+    "VectorHit",
+    "VectorIndexStats",
     "Identity",
 ]

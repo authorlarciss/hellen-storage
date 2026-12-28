@@ -13,6 +13,10 @@ from hellen_storage.alpha.public import IProvider as IProvider
 from hellen_storage.alpha.public import IReferenceIndex as IReferenceIndex
 from hellen_storage.alpha.public import ISimilarityIndex as ISimilarityIndex
 from hellen_storage.alpha.public import IStorageEngine as IStorageEngine
+from hellen_storage.alpha.public import IVectorIndex as IVectorIndex
+from hellen_storage.alpha.public import VectorFilter as VectorFilter
+from hellen_storage.alpha.public import VectorHit as VectorHit
+from hellen_storage.alpha.public import VectorIndexStats as VectorIndexStats
 from hellen_storage.alpha.public.blob import validate_media_type as validate_media_type
 from hellen_storage.alpha.public.blob import validate_sha256 as validate_sha256
 from hellen_storage.alpha.public.embedding import (
