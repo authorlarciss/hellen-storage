@@ -133,6 +133,7 @@ class ISimilarityIndex(ABC):
         k: int = 10,
         min_score: float | None = None,
         where: Query | None = None,
+        archive_id: str | None = DEFAULT_ARCHIVE_ID,
     ) -> tuple[SimilarHit, ...]: ...
 
 

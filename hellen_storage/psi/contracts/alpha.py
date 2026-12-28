@@ -5,6 +5,7 @@ from hellen_axis.psi.contracts.alpha import ARCHIVE_ID_MAX_LENGTH as ARCHIVE_ID_
 from hellen_axis.psi.contracts.alpha import ARCHIVE_ID_RE as ARCHIVE_ID_RE
 from hellen_axis.psi.contracts.alpha import DEFAULT_ARCHIVE_ID as DEFAULT_ARCHIVE_ID
 from hellen_axis.psi.contracts.alpha import EntityKey as EntityKey
+from hellen_axis.psi.contracts.alpha import SimilarHit as SimilarHit
 from hellen_axis.psi.contracts.alpha import validate_archive_id as validate_archive_id
 
 from hellen_storage.alpha.public import BlobGcReport as BlobGcReport

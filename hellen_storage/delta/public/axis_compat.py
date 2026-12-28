@@ -20,17 +20,23 @@ from hellen_axis.psi.contracts.alpha import (
     EntityId,
     Query,
     QueryResult,
+    SimilarHit,
     StorageCapability,
     StorageSchema,
 )
+from hellen_axis.psi.contracts.delta import (
+    ISimilarityIndex as AxisSimilarityIndex,
+)
 from hellen_axis.psi.contracts.delta import IStorageEngine as AxisStorageEngine
 
+from hellen_storage.delta.public.errors import UnsupportedCapabilityError
 from hellen_storage.psi.contracts.alpha import (
+    ISimilarityIndex,
     IStorageEngine,
 )
 
 
-class AxisStorageAdapter(IStorageEngine, AxisStorageEngine):
+class AxisStorageAdapter(IStorageEngine, AxisStorageEngine, ISimilarityIndex, AxisSimilarityIndex):
     """Реализует новый порт через legacy `hellen_axis.IStorageEngine`."""
 
     def __init__(self, legacy: AxisStorageEngine) -> None:
@@ -76,6 +82,27 @@ class AxisStorageAdapter(IStorageEngine, AxisStorageEngine):
     ) -> tuple[Entity, ...]:
         return await self._legacy.list_entities(
             include_deleted=include_deleted, archive_id=archive_id
+        )
+
+    async def similar_to(
+        self,
+        vector: Sequence[float],
+        *,
+        model: str,
+        k: int = 10,
+        min_score: float | None = None,
+        where: Query | None = None,
+        archive_id: str | None = DEFAULT_ARCHIVE_ID,
+    ) -> tuple[SimilarHit, ...]:
+        if not isinstance(self._legacy, AxisSimilarityIndex):
+            raise UnsupportedCapabilityError(StorageCapability.SIMILARITY_SEARCH)
+        return await self._legacy.similar_to(
+            vector,
+            model=model,
+            k=k,
+            min_score=min_score,
+            where=where,
+            archive_id=archive_id,
         )
 
     async def put_artifact(self, artifact: Artifact) -> list[DomainError]:
