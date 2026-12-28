@@ -21,6 +21,7 @@ def ref_for(
     dimension: int = 2,
     source_hash: str | None = None,
     producer: str = "test",
+    archive_id: str = "legacy",
 ) -> EmbeddingRef:
     content_hash = hashlib.sha256(name.encode()).hexdigest()
     return EmbeddingRef(
@@ -32,6 +33,7 @@ def ref_for(
         source_hash=source_hash or hashlib.sha256(f"src:{name}".encode()).hexdigest(),
         producer=producer,
         created_at=NOW,
+        archive_id=archive_id,
     )
 
 

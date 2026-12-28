@@ -14,7 +14,13 @@ from datetime import UTC, datetime
 from enum import StrEnum
 from typing import Self
 
-from hellen_axis.psi.contracts.alpha import Artifact, ArtifactRef, Derivation
+from hellen_axis.psi.contracts.alpha import (
+    DEFAULT_ARCHIVE_ID,
+    Artifact,
+    ArtifactRef,
+    Derivation,
+    validate_archive_id,
+)
 
 from hellen_storage.alpha.public.blob import validate_sha256
 
@@ -162,8 +168,10 @@ class EmbeddingRef:
     source_hash: str
     producer: str
     created_at: datetime
+    archive_id: str = DEFAULT_ARCHIVE_ID
 
     def __post_init__(self) -> None:
+        object.__setattr__(self, "archive_id", validate_archive_id(self.archive_id))
         validate_sha256(self.content_hash)
         validate_model_key(self.model_key)
         if isinstance(self.dimension, bool) or not isinstance(self.dimension, int):
@@ -200,6 +208,7 @@ class EmbeddingRef:
         normalized: bool = False,
         dtype: EmbeddingDType | str = EmbeddingDType.FLOAT32,
         source: Artifact | bytes | None = None,
+        archive_id: str = DEFAULT_ARCHIVE_ID,
     ) -> Self:
         """Собрать EmbeddingRef из embedding Artifact и Derivation.
 
@@ -240,6 +249,7 @@ class EmbeddingRef:
             source_hash=resolved_source,
             producer=resolved_producer,
             created_at=resolved_created,
+            archive_id=archive_id,
         )
 
     @classmethod
@@ -255,6 +265,7 @@ class EmbeddingRef:
         normalized: bool = False,
         dtype: EmbeddingDType | str = EmbeddingDType.FLOAT32,
         source: Artifact | bytes | None = None,
+        archive_id: str = DEFAULT_ARCHIVE_ID,
     ) -> Self:
         """Собрать EmbeddingRef из ArtifactRef без чтения bytes."""
         if not isinstance(reference, ArtifactRef):
@@ -294,6 +305,7 @@ class EmbeddingRef:
             source_hash=resolved_source,
             producer=resolved_producer,
             created_at=resolved_created,
+            archive_id=archive_id,
         )
 
 

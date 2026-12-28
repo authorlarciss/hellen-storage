@@ -62,6 +62,7 @@ def test_embedding_ref_valid_and_utc() -> None:
     assert ref.source_hash == sha(b"source")
     assert ref.producer == "clip"
     assert ref.created_at == NOW
+    assert ref.archive_id == "legacy"
 
 
 @pytest.mark.parametrize(
@@ -83,6 +84,9 @@ def test_embedding_ref_valid_and_utc() -> None:
         {"producer": ""},
         {"created_at": datetime(2026, 1, 1)},
         {"created_at": "2026-01-01T00:00:00Z"},
+        {"archive_id": ""},
+        {"archive_id": "bad id"},
+        {"archive_id": "архив"},
     ],
 )
 def test_embedding_ref_rejects_invalid(kwargs: dict[str, object]) -> None:
@@ -133,6 +137,7 @@ def test_embedding_ref_from_artifact() -> None:
         deriv,
         source_hash=sha(source),
         normalized=True,
+        archive_id="archive-a",
     )
     assert ref.content_hash == art.content_hash
     assert ref.model_key == "clip@1.2"
@@ -142,6 +147,7 @@ def test_embedding_ref_from_artifact() -> None:
     assert ref.source_hash == sha(source)
     assert ref.producer == "clip"
     assert ref.created_at == NOW
+    assert ref.archive_id == "archive-a"
 
     via_source = EmbeddingRef.from_artifact(art, deriv, source=source)
     assert via_source.source_hash == sha(source)
@@ -171,8 +177,11 @@ def test_embedding_ref_from_artifact_ref() -> None:
         derived_by=deriv,
     )
     assert dimension_from_artifact_ref(artifact_ref) == 3
-    ref = EmbeddingRef.from_artifact_ref(artifact_ref, source_hash=sha(b"source"))
+    ref = EmbeddingRef.from_artifact_ref(
+        artifact_ref, source_hash=sha(b"source"), archive_id="archive-a"
+    )
     assert ref.content_hash == art.content_hash
     assert ref.model_key == "clip@1.2"
     assert ref.dimension == 3
     assert ref.created_at == NOW
+    assert ref.archive_id == "archive-a"

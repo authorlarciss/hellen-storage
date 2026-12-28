@@ -13,6 +13,8 @@ from abc import ABC, abstractmethod
 from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass
 
+from hellen_axis.psi.contracts.alpha import DEFAULT_ARCHIVE_ID
+
 from hellen_storage.alpha.public.embedding import EmbeddingRef
 
 VectorFilter = Callable[[EmbeddingRef], bool]
@@ -39,6 +41,11 @@ class VectorHit[T]:
     def content_hash(self) -> str:
         """Ключ/хэш записи; для EmbeddingRef — content_hash."""
         value = getattr(self.ref, "content_hash", self.ref)
+        return str(value)
+
+    @property
+    def archive_id(self) -> str:
+        value = getattr(self.ref, "archive_id", "")
         return str(value)
 
     @property
@@ -73,6 +80,7 @@ class VectorIndexStats:
     models: int
     model_keys: tuple[str, ...] = ()
     dimensions: tuple[int, ...] = ()
+    archives: tuple[str, ...] = ()
 
     @property
     def entries(self) -> int:
@@ -86,6 +94,10 @@ class VectorIndexStats:
     def model_count(self) -> int:
         return self.models
 
+    @property
+    def archive_count(self) -> int:
+        return len(self.archives)
+
 
 class IVectorIndex(ABC):
     """Порт векторного индекса: sync, model-partitioned, top-k."""
@@ -94,10 +106,19 @@ class IVectorIndex(ABC):
     def upsert(self, ref: EmbeddingRef, vector: Sequence[float]) -> None: ...
 
     @abstractmethod
-    def delete(self, key: str | EmbeddingRef, model_key: str | None = None) -> bool: ...
+    def delete(
+        self,
+        key: str | EmbeddingRef,
+        model_key: str | None = None,
+        archive_id: str | None = None,
+    ) -> bool: ...
 
     @abstractmethod
-    def clear(self, model_key: str | None = None) -> None: ...
+    def clear(
+        self,
+        model_key: str | None = None,
+        archive_id: str | None = DEFAULT_ARCHIVE_ID,
+    ) -> None: ...
 
     @abstractmethod
     def search(
@@ -107,6 +128,7 @@ class IVectorIndex(ABC):
         k: int = 10,
         filters: VectorFilter | None = None,
         min_score: float | None = None,
+        archive_id: str | None = DEFAULT_ARCHIVE_ID,
     ) -> tuple[VectorHit[EmbeddingRef], ...]: ...
 
     @abstractmethod
@@ -123,10 +145,12 @@ class IVectorIndex(ABC):
     ) -> None: ...
 
     @abstractmethod
-    def list_refs(self) -> tuple[EmbeddingRef, ...]: ...
+    def list_refs(
+        self, archive_id: str | None = DEFAULT_ARCHIVE_ID
+    ) -> tuple[EmbeddingRef, ...]: ...
 
     @abstractmethod
-    def stats(self) -> VectorIndexStats: ...
+    def stats(self, archive_id: str | None = DEFAULT_ARCHIVE_ID) -> VectorIndexStats: ...
 
 
 __all__ = [

@@ -21,11 +21,13 @@ from hellen_axis.psi.contracts.alpha import ArtifactRef, Derivation
 
 from hellen_storage.beta.public.vector_index import ExactVectorIndex
 from hellen_storage.psi.contracts.alpha import (
+    DEFAULT_ARCHIVE_ID,
     EmbeddingDType,
     EmbeddingRef,
     IStorageEngine,
     VectorIndexStats,
     model_key_from_derivation,
+    validate_archive_id,
     validate_model_key,
 )
 from hellen_storage.psi.contracts.iota import (
@@ -36,6 +38,7 @@ from hellen_storage.psi.contracts.iota import (
 
 BuildErrorMode = Literal["raise", "skip"]
 _EMBEDDING_MEDIA_PREFIX = "application/vnd.hellen.axis.embedding+"
+_UNSET_ARCHIVE = object()
 
 
 class VectorIndexBuildError(ValueError):
@@ -48,6 +51,7 @@ class VectorIndexBuildResult:
 
     index: ExactVectorIndex
     stats: VectorIndexStats
+    archive_id: str | None = None
     scanned: int = 0
     indexed: int = 0
     skipped: tuple[str, ...] = ()
@@ -72,6 +76,7 @@ class VectorIndexBuildResult:
 
 @dataclass(frozen=True, slots=True)
 class _ArtifactCandidate:
+    archive_id: str
     reference: ArtifactRef
     derived_by: Derivation | None
 
@@ -96,11 +101,13 @@ class ArtifactVectorIndexBuilder:
         storage: IStorageEngine,
         *,
         model_key: str | None = None,
+        archive_id: str | None = DEFAULT_ARCHIVE_ID,
         on_error: BuildErrorMode = "raise",
         source_hashes: Mapping[str, str] | None = None,
     ) -> None:
         self._storage = storage
         self._model_key = validate_model_key(model_key) if model_key is not None else None
+        self._archive_id = validate_archive_id(archive_id) if archive_id is not None else None
         self._on_error = _validate_error_mode(on_error)
         self._source_hashes = dict(source_hashes) if source_hashes is not None else {}
 
@@ -109,13 +116,22 @@ class ArtifactVectorIndexBuilder:
         *,
         model_key: str | None = None,
         on_error: BuildErrorMode | None = None,
+        archive_id: str | None | object = _UNSET_ARCHIVE,
     ) -> VectorIndexBuildResult:
-        """Просканировать artifacts и вернуть новый ExactVectorIndex + stats."""
+        """Просканировать artifacts выбранного archive scope и вернуть index + stats."""
         actual_model = validate_model_key(model_key) if model_key is not None else self._model_key
         actual_on_error = _validate_error_mode(on_error) if on_error is not None else self._on_error
+        if archive_id is _UNSET_ARCHIVE:
+            actual_archive = self._archive_id
+        elif archive_id is None:
+            actual_archive = None
+        elif isinstance(archive_id, str):
+            actual_archive = validate_archive_id(archive_id)
+        else:
+            raise TypeError("archive_id must be a string or None")
 
         artifacts = await self._storage.list_artifacts()
-        entity_refs = await self._collect_entity_refs()
+        entity_refs = await self._collect_entity_refs(actual_archive)
         entries: list[tuple[EmbeddingRef, Sequence[float]]] = []
         skipped: list[str] = []
         warning_messages: list[str] = []
@@ -141,7 +157,7 @@ class ArtifactVectorIndexBuilder:
                 )
                 continue
 
-            candidates = self._metadata_candidates(artifact_ref, entity_refs)
+            candidates = self._metadata_candidates(artifact_ref, entity_refs, actual_archive)
             if not candidates:
                 handle_error(
                     artifact_ref.content_hash,
@@ -165,6 +181,8 @@ class ArtifactVectorIndexBuilder:
                 continue
 
             for candidate in candidates:
+                if actual_archive is not None and candidate.archive_id != actual_archive:
+                    continue
                 derived_model = model_key_from_derivation(candidate.derived_by)
                 if actual_model is not None and derived_model != actual_model:
                     skipped.append(artifact_ref.content_hash)
@@ -175,6 +193,7 @@ class ArtifactVectorIndexBuilder:
                         candidate.derived_by,
                         source_hash=self._source_hashes.get(artifact_ref.content_hash),
                         dtype=EmbeddingDType.FLOAT32,
+                        archive_id=candidate.archive_id,
                     )
                     vector = decode_embedding(artifact.data)
                 except (TypeError, ValueError) as error:
@@ -191,10 +210,11 @@ class ArtifactVectorIndexBuilder:
             index.rebuild(entries)
         except (TypeError, ValueError) as error:
             raise VectorIndexBuildError(f"cannot build vector index: {error}") from error
-        stats = index.stats()
+        stats = index.stats(archive_id=actual_archive)
         return VectorIndexBuildResult(
             index=index,
             stats=stats,
+            archive_id=actual_archive,
             scanned=len(artifacts),
             indexed=stats.count,
             skipped=tuple(skipped),
@@ -206,36 +226,42 @@ class ArtifactVectorIndexBuilder:
         *,
         model_key: str | None = None,
         on_error: BuildErrorMode | None = None,
+        archive_id: str | None | object = _UNSET_ARCHIVE,
     ) -> VectorIndexBuildResult:
         """Алиас `build()` для вызывающих, которым важен rebuild."""
-        return await self.build(model_key=model_key, on_error=on_error)
+        return await self.build(model_key=model_key, on_error=on_error, archive_id=archive_id)
 
-    async def _collect_entity_refs(self) -> dict[str, tuple[ArtifactRef, ...]]:
-        """Найти embedding ArtifactRef'ы с ролью через entity artifacts."""
-        entities = await self._storage.list_entities(archive_id=None)
-        by_hash: dict[str, list[ArtifactRef]] = {}
+    async def _collect_entity_refs(
+        self, archive_id: str | None
+    ) -> dict[str, tuple[tuple[str, ArtifactRef], ...]]:
+        """Найти embedding ArtifactRef'ы с ролью в archive scope."""
+        entities = await self._storage.list_entities(archive_id=archive_id)
+        by_hash: dict[str, list[tuple[str, ArtifactRef]]] = {}
         for entity in entities:
             for role, reference in entity.artifacts.items():
                 if not _is_embedding_role(role):
                     continue
                 if not _is_embedding_media_type(reference.media_type):
                     continue
+                item = (entity.archive_id, reference)
                 bucket = by_hash.setdefault(reference.content_hash, [])
-                if reference not in bucket:
-                    bucket.append(reference)
-        return {content_hash: tuple(refs) for content_hash, refs in by_hash.items()}
+                if item not in bucket:
+                    bucket.append(item)
+        return {content_hash: tuple(items) for content_hash, items in by_hash.items()}
 
     def _metadata_candidates(
         self,
         artifact_ref: ArtifactRef,
-        entity_refs: Mapping[str, tuple[ArtifactRef, ...]],
+        entity_refs: Mapping[str, tuple[tuple[str, ArtifactRef], ...]],
+        archive_id: str | None,
     ) -> tuple[_ArtifactCandidate, ...]:
         candidates: list[_ArtifactCandidate] = []
         seen: set[tuple[object, ...]] = set()
 
-        def add(reference: ArtifactRef) -> None:
+        def add(candidate_archive: str, reference: ArtifactRef) -> None:
             derivation = reference.derived_by
             key = (
+                candidate_archive,
                 reference.content_hash,
                 reference.media_type,
                 reference.size,
@@ -246,12 +272,23 @@ class ArtifactVectorIndexBuilder:
             if key in seen:
                 return
             seen.add(key)
-            candidates.append(_ArtifactCandidate(reference=reference, derived_by=derivation))
+            candidates.append(
+                _ArtifactCandidate(
+                    archive_id=candidate_archive,
+                    reference=reference,
+                    derived_by=derivation,
+                )
+            )
 
         if artifact_ref.derived_by is not None:
-            add(artifact_ref)
-        for entity_ref in entity_refs.get(artifact_ref.content_hash, ()):
-            add(entity_ref)
+            add(
+                archive_id if archive_id is not None else DEFAULT_ARCHIVE_ID,
+                artifact_ref,
+            )
+        for candidate_archive, entity_ref in entity_refs.get(artifact_ref.content_hash, ()):
+            if archive_id is not None and candidate_archive != archive_id:
+                continue
+            add(candidate_archive, entity_ref)
         return tuple(candidates)
 
 
@@ -267,6 +304,7 @@ async def rebuild_vector_index_from_storage(
     storage: IStorageEngine,
     *,
     model_key: str | None = None,
+    archive_id: str | None = DEFAULT_ARCHIVE_ID,
     on_error: BuildErrorMode = "raise",
     source_hashes: Mapping[str, str] | None = None,
 ) -> VectorIndexBuildResult:
@@ -274,6 +312,7 @@ async def rebuild_vector_index_from_storage(
     return await ArtifactVectorIndexBuilder(
         storage,
         model_key=model_key,
+        archive_id=archive_id,
         on_error=on_error,
         source_hashes=source_hashes,
     ).build()

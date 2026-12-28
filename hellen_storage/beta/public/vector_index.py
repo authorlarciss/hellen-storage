@@ -8,11 +8,13 @@ from dataclasses import dataclass
 from typing import cast
 
 from hellen_storage.psi.contracts.alpha import (
+    DEFAULT_ARCHIVE_ID,
     EmbeddingRef,
     IVectorIndex,
     VectorFilter,
     VectorHit,
     VectorIndexStats,
+    validate_archive_id,
     validate_model_key,
     validate_sha256,
 )
@@ -77,25 +79,29 @@ class _IndexedVector:
 
 
 class ExactVectorIndex(IVectorIndex):
-    """Brute-force cosine index с партиционированием по model_key.
+    """Brute-force cosine index с партиционированием по archive/model.
 
-    Индекс — производная projection: source of truth остаётся
-    EmbeddingRef/artifact bytes. `rebuild` полностью заменяет состояние.
+    Ключ: `(archive_id, model_key, content_hash)`. Default scope —
+    `legacy`; явный `archive_id=None` означает все архивы.
     """
 
     def __init__(self) -> None:
-        self._entries: dict[tuple[str, str], _IndexedVector] = {}
+        self._entries: dict[tuple[str, str, str], _IndexedVector] = {}
 
     def __len__(self) -> int:
         return len(self._entries)
 
-    def list_refs(self) -> tuple[EmbeddingRef, ...]:
-        """Все refs в детерминированном порядке."""
+    def list_refs(self, archive_id: str | None = DEFAULT_ARCHIVE_ID) -> tuple[EmbeddingRef, ...]:
+        """Refs в детерминированном порядке; default scope — legacy."""
+        scope = validate_archive_id(archive_id) if archive_id is not None else None
         return tuple(
-            entry.ref
-            for entry in sorted(
-                self._entries.values(),
-                key=lambda item: (item.ref.model_key, item.ref.content_hash),
+            sorted(
+                (
+                    entry.ref
+                    for key, entry in self._entries.items()
+                    if scope is None or key[0] == scope
+                ),
+                key=lambda ref: (ref.archive_id, ref.model_key, ref.content_hash),
             )
         )
 
@@ -106,52 +112,78 @@ class ExactVectorIndex(IVectorIndex):
         if ref.dtype == "sparse":
             raise ValueError("exact index does not support sparse dtype")
         values = _normalize_vector(vector, expected_dimension=ref.dimension)
-        key = (ref.model_key, ref.content_hash)
+        key = (ref.archive_id, ref.model_key, ref.content_hash)
         existing = self._entries.get(key)
         if existing is not None and existing.ref.dimension != ref.dimension:
             raise ValueError(
-                f"dimension mismatch for {ref.content_hash}: "
+                f"dimension mismatch for {ref.archive_id}/{ref.content_hash}: "
                 f"{existing.ref.dimension} != {ref.dimension}"
             )
         other_dimensions = {
             entry.ref.dimension
             for entry_key, entry in self._entries.items()
-            if entry_key[0] == ref.model_key and entry_key != key
+            if entry_key[0] == ref.archive_id and entry_key[1] == ref.model_key and entry_key != key
         }
         if other_dimensions and ref.dimension not in other_dimensions:
             expected = sorted(other_dimensions)
             raise ValueError(
-                f"model {ref.model_key!r} uses dimension(s) {expected}, got {ref.dimension}"
+                f"model {ref.model_key!r} in archive {ref.archive_id!r} "
+                f"uses dimension(s) {expected}, got {ref.dimension}"
             )
         self._entries[key] = _IndexedVector(ref=ref, vector=values)
 
-    def delete(self, key: str | EmbeddingRef, model_key: str | None = None) -> bool:
-        """Удалить embedding по content_hash/EmbeddingRef (опционально model_key)."""
+    def delete(
+        self,
+        key: str | EmbeddingRef,
+        model_key: str | None = None,
+        archive_id: str | None = None,
+    ) -> bool:
+        """Удалить embedding archive-aware.
+
+        EmbeddingRef без archive_id использует свой archive_id; строка по
+        умолчанию ищет в legacy. Явный archive_id переопределяет scope.
+        """
         target_model: str | None
+        target_archive: str
         if isinstance(key, EmbeddingRef):
             content_hash = validate_sha256(key.content_hash)
             target_model = validate_model_key(model_key) if model_key is not None else key.model_key
+            target_archive = (
+                validate_archive_id(archive_id) if archive_id is not None else key.archive_id
+            )
         else:
             content_hash = validate_sha256(key)
             target_model = validate_model_key(model_key) if model_key is not None else None
+            target_archive = (
+                validate_archive_id(archive_id) if archive_id is not None else DEFAULT_ARCHIVE_ID
+            )
         removed = [
             entry_key
             for entry_key in self._entries
-            if entry_key[1] == content_hash
-            and (target_model is None or entry_key[0] == target_model)
+            if entry_key[0] == target_archive
+            and entry_key[2] == content_hash
+            and (target_model is None or entry_key[1] == target_model)
         ]
         for entry_key in removed:
             del self._entries[entry_key]
         return bool(removed)
 
-    def clear(self, model_key: str | None = None) -> None:
-        """Очистить индекс целиком или только пространство модели."""
-        if model_key is None:
-            self._entries.clear()
-            return
-        target_model = validate_model_key(model_key)
-        for entry_key in [key for key in self._entries if key[0] == target_model]:
-            del self._entries[entry_key]
+    def clear(
+        self,
+        model_key: str | None = None,
+        archive_id: str | None = DEFAULT_ARCHIVE_ID,
+    ) -> None:
+        """Очистить индекс archive/model-aware; None archive — все архивы."""
+        scope = validate_archive_id(archive_id) if archive_id is not None else None
+        target_model = validate_model_key(model_key) if model_key is not None else None
+        to_remove = [
+            key
+            for key in self._entries
+            if (scope is None or key[0] == scope)
+            and (target_model is None or key[1] == target_model)
+        ]
+        for key in to_remove:
+            del self._entries[key]
 
     def search(
         self,
@@ -160,9 +192,11 @@ class ExactVectorIndex(IVectorIndex):
         k: int = 10,
         filters: VectorFilter | None = None,
         min_score: float | None = None,
+        archive_id: str | None = DEFAULT_ARCHIVE_ID,
     ) -> tuple[VectorHit[EmbeddingRef], ...]:
-        """Exact cosine search в пространстве одной model_key."""
+        """Exact cosine search в archive scope и model_key."""
         target_model = validate_model_key(model_key)
+        scope = validate_archive_id(archive_id) if archive_id is not None else None
         if isinstance(k, bool) or not isinstance(k, int) or k < 1:
             raise ValueError("k must be a positive integer")
         if filters is not None and not callable(filters):
@@ -171,7 +205,9 @@ class ExactVectorIndex(IVectorIndex):
         query = _normalize_vector(vector)
 
         selected = [
-            entry for entry in self._entries.values() if entry.ref.model_key == target_model
+            entry
+            for key, entry in self._entries.items()
+            if entry.ref.model_key == target_model and (scope is None or key[0] == scope)
         ]
         if not selected:
             return ()
@@ -195,17 +231,23 @@ class ExactVectorIndex(IVectorIndex):
             if threshold is not None and score < threshold:
                 continue
             hits.append(VectorHit(ref=entry.ref, score=score))
-        hits.sort(key=lambda hit: (-hit.score, hit.ref.content_hash))
+        hits.sort(key=lambda hit: (-hit.score, hit.ref.archive_id, hit.ref.content_hash))
         return tuple(hits[:k])
 
-    def stats(self) -> VectorIndexStats:
-        model_keys = tuple(sorted({entry.ref.model_key for entry in self._entries.values()}))
-        dimensions = tuple(sorted({entry.ref.dimension for entry in self._entries.values()}))
+    def stats(self, archive_id: str | None = DEFAULT_ARCHIVE_ID) -> VectorIndexStats:
+        scope = validate_archive_id(archive_id) if archive_id is not None else None
+        entries = [
+            entry for key, entry in self._entries.items() if scope is None or key[0] == scope
+        ]
+        archives = tuple(sorted({entry.ref.archive_id for entry in entries}))
+        model_keys = tuple(sorted({entry.ref.model_key for entry in entries}))
+        dimensions = tuple(sorted({entry.ref.dimension for entry in entries}))
         return VectorIndexStats(
-            count=len(self._entries),
+            count=len(entries),
             models=len(model_keys),
             model_keys=model_keys,
             dimensions=dimensions,
+            archives=archives,
         )
 
     def rebuild(
@@ -220,7 +262,7 @@ class ExactVectorIndex(IVectorIndex):
         | None = None,
     ) -> None:
         """Полностью пересобрать индекс из `(ref, vector)` или refs+vectors."""
-        pending: dict[tuple[str, str], _IndexedVector] = {}
+        pending: dict[tuple[str, str, str], _IndexedVector] = {}
 
         def add(ref: EmbeddingRef, vector: Sequence[float]) -> None:
             if not isinstance(ref, EmbeddingRef):
@@ -228,19 +270,19 @@ class ExactVectorIndex(IVectorIndex):
             if ref.dtype == "sparse":
                 raise ValueError("exact index does not support sparse dtype")
             values = _normalize_vector(vector, expected_dimension=ref.dimension)
-            key = (ref.model_key, ref.content_hash)
+            key = (ref.archive_id, ref.model_key, ref.content_hash)
             if key in pending:
                 pending[key] = _IndexedVector(ref=ref, vector=values)
                 return
             other_dimensions = {
                 entry.ref.dimension
                 for entry_key, entry in pending.items()
-                if entry_key[0] == ref.model_key
+                if entry_key[0] == ref.archive_id and entry_key[1] == ref.model_key
             }
             if other_dimensions and ref.dimension not in other_dimensions:
                 raise ValueError(
-                    f"model {ref.model_key!r} uses dimension(s) {sorted(other_dimensions)}, "
-                    f"got {ref.dimension}"
+                    f"model {ref.model_key!r} in archive {ref.archive_id!r} "
+                    f"uses dimension(s) {sorted(other_dimensions)}, got {ref.dimension}"
                 )
             pending[key] = _IndexedVector(ref=ref, vector=values)
 

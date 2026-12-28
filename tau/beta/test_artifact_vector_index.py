@@ -48,6 +48,7 @@ async def add_artifact_with_ref(
     plugin: str = "clip",
     version: str = "1",
     role: str = EMBEDDING_ROLE,
+    archive_id: str = "legacy",
 ) -> ArtifactRef:
     errors = await storage.put_artifact(artifact)
     assert errors == []
@@ -61,6 +62,7 @@ async def add_artifact_with_ref(
     entity = Entity(
         id=EntityId(entity_id),
         kind=Kind("document"),
+        archive_id=archive_id,
         provenance=PROVENANCE,
         artifacts={role: reference},
     )
@@ -77,6 +79,7 @@ async def add_embedding(
     plugin: str = "clip",
     version: str = "1",
     role: str = EMBEDDING_ROLE,
+    archive_id: str = "legacy",
 ) -> ArtifactRef:
     return await add_artifact_with_ref(
         storage,
@@ -85,6 +88,7 @@ async def add_embedding(
         plugin=plugin,
         version=version,
         role=role,
+        archive_id=archive_id,
     )
 
 
@@ -188,3 +192,39 @@ async def test_build_source_hash_override_and_chunks_roles() -> None:
     refs = {ref.content_hash: ref for ref in result.index.list_refs()}
     assert refs[first.content_hash].source_hash == source
     assert refs[second.content_hash].source_hash == sha(b"source-2")
+
+
+async def test_build_archive_scope_and_same_content_across_archives() -> None:
+    storage = MemoryStorage()
+    legacy_ref = await add_embedding(storage, "same", (1.0, 0.0), archive_id="legacy")
+    other_ref = await add_embedding(storage, "same", (1.0, 0.0), archive_id="archive-a")
+    assert legacy_ref.content_hash == other_ref.content_hash
+
+    default_result = await rebuild_vector_index_from_storage(storage)
+    assert default_result.archive_id == "legacy"
+    assert default_result.stats.count == 1
+    assert default_result.stats.archives == ("legacy",)
+    assert default_result.index.list_refs() == (
+        default_result.index.list_refs(archive_id="legacy")[0],
+    )
+    assert default_result.index.list_refs()[0].archive_id == "legacy"
+
+    a_result = await rebuild_vector_index_from_storage(storage, archive_id="archive-a")
+    assert a_result.archive_id == "archive-a"
+    assert a_result.stats.count == 1
+    assert a_result.stats.archives == ("archive-a",)
+    assert (
+        a_result.index.search([1.0, 0.0], "clip@1", archive_id="archive-a")[0].ref.archive_id
+        == "archive-a"
+    )
+
+    all_result = await rebuild_vector_index_from_storage(storage, archive_id=None)
+    assert all_result.archive_id is None
+    assert all_result.stats.count == 2
+    assert all_result.stats.archives == ("archive-a", "legacy")
+    all_refs = all_result.index.list_refs(archive_id=None)
+    assert {ref.archive_id for ref in all_refs} == {"archive-a", "legacy"}
+
+    builder_scoped = await ArtifactVectorIndexBuilder(storage, archive_id="archive-a").build()
+    assert builder_scoped.stats.count == 1
+    assert builder_scoped.index.list_refs(archive_id="archive-a")[0].archive_id == "archive-a"
