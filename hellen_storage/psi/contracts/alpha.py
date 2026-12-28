@@ -8,6 +8,8 @@ from hellen_axis.psi.contracts.alpha import EntityKey as EntityKey
 from hellen_axis.psi.contracts.alpha import OnDelete as OnDelete
 from hellen_axis.psi.contracts.alpha import RefArchiveScope as RefArchiveScope
 from hellen_axis.psi.contracts.alpha import RefClass as RefClass
+from hellen_axis.psi.contracts.alpha import ReferenceLink as ReferenceLink
+from hellen_axis.psi.contracts.alpha import ReferenceValue as ReferenceValue
 from hellen_axis.psi.contracts.alpha import SimilarHit as SimilarHit
 from hellen_axis.psi.contracts.alpha import validate_archive_id as validate_archive_id
 
