@@ -6,6 +6,7 @@ from hellen_axis.psi.contracts.alpha import ARCHIVE_ID_RE as ARCHIVE_ID_RE
 from hellen_axis.psi.contracts.alpha import DEFAULT_ARCHIVE_ID as DEFAULT_ARCHIVE_ID
 from hellen_axis.psi.contracts.alpha import EntityKey as EntityKey
 from hellen_axis.psi.contracts.alpha import OnDelete as OnDelete
+from hellen_axis.psi.contracts.alpha import QueryResult as QueryResult
 from hellen_axis.psi.contracts.alpha import RefArchiveScope as RefArchiveScope
 from hellen_axis.psi.contracts.alpha import RefClass as RefClass
 from hellen_axis.psi.contracts.alpha import ReferenceLink as ReferenceLink

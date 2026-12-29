@@ -96,15 +96,47 @@ async def test_coexistence_get_fetch_delete_exists_defaults(kind: str, tmp_path:
         assert await storage.count(archive_id="archive-a") == 2
         assert await storage.count(archive_id=None) == 3
 
-        assert (await storage.query(Query())).ids == (EntityId("same"),)
-        assert (await storage.query(Query(archive_id="archive-a"))).ids == (
-            EntityId("other"),
-            EntityId("same"),
+        default_result = await storage.query(Query())
+        assert default_result.ids == (EntityId("same"),)
+        assert default_result.archive_id == "legacy"
+        assert default_result.keys == (("legacy", EntityId("same")),)
+
+        a_result = await storage.query(Query(archive_id="archive-a"))
+        assert a_result.ids == (EntityId("other"), EntityId("same"))
+        assert a_result.archive_id == "archive-a"
+        assert a_result.keys == (
+            ("archive-a", EntityId("other")),
+            ("archive-a", EntityId("same")),
         )
+
         by_filter = await storage.query(
             Query(all=(Filter(axis="archive_id", op=Operator.CONTAINS, values=("archive-a",)),))
         )
         assert by_filter.ids == (EntityId("other"), EntityId("same"))
+        assert by_filter.archive_id is None
+        assert by_filter.keys == (
+            ("archive-a", EntityId("other")),
+            ("archive-a", EntityId("same")),
+        )
+
+        all_result = await storage.query(
+            Query(
+                all=(
+                    Filter(
+                        axis="archive_id",
+                        op=Operator.ANY_OF,
+                        values=("legacy", "archive-a"),
+                    ),
+                )
+            )
+        )
+        assert all_result.archive_id is None
+        assert all_result.ids == (EntityId("other"), EntityId("same"), EntityId("same"))
+        assert all_result.keys == (
+            ("archive-a", EntityId("other")),
+            ("archive-a", EntityId("same")),
+            ("legacy", EntityId("same")),
+        )
 
         assert await storage.delete(EntityId("same")) is True
         assert await storage.get(EntityId("same")) is None
