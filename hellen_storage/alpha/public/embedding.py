@@ -77,6 +77,21 @@ def validate_producer(value: str) -> str:
     return _validate_non_empty(value, "producer")
 
 
+def validate_object_binding(
+    object_id: str | None, object_kind: str | None
+) -> tuple[str | None, str | None]:
+    """Проверить optional object binding: либо оба None, либо оба non-empty."""
+    if (object_id is None) != (object_kind is None):
+        raise ValueError("object_id and object_kind must be set together or both None")
+    if object_id is None:
+        return None, None
+    if not isinstance(object_id, str) or not object_id.strip():
+        raise ValueError("object_id must be a non-empty string")
+    if not isinstance(object_kind, str) or not object_kind.strip():
+        raise ValueError("object_kind must be a non-empty string")
+    return object_id, object_kind
+
+
 def model_key_from_derivation(derivation: Derivation | None) -> str | None:
     """`plugin@version` из Derivation или None."""
     if derivation is None:
@@ -169,9 +184,14 @@ class EmbeddingRef:
     producer: str
     created_at: datetime
     archive_id: str = DEFAULT_ARCHIVE_ID
+    object_id: str | None = None
+    object_kind: str | None = None
 
     def __post_init__(self) -> None:
         object.__setattr__(self, "archive_id", validate_archive_id(self.archive_id))
+        bound_id, bound_kind = validate_object_binding(self.object_id, self.object_kind)
+        object.__setattr__(self, "object_id", bound_id)
+        object.__setattr__(self, "object_kind", bound_kind)
         validate_sha256(self.content_hash)
         validate_model_key(self.model_key)
         if isinstance(self.dimension, bool) or not isinstance(self.dimension, int):
@@ -209,6 +229,8 @@ class EmbeddingRef:
         dtype: EmbeddingDType | str = EmbeddingDType.FLOAT32,
         source: Artifact | bytes | None = None,
         archive_id: str = DEFAULT_ARCHIVE_ID,
+        object_id: str | None = None,
+        object_kind: str | None = None,
     ) -> Self:
         """Собрать EmbeddingRef из embedding Artifact и Derivation.
 
@@ -250,6 +272,8 @@ class EmbeddingRef:
             producer=resolved_producer,
             created_at=resolved_created,
             archive_id=archive_id,
+            object_id=object_id,
+            object_kind=object_kind,
         )
 
     @classmethod
@@ -266,6 +290,8 @@ class EmbeddingRef:
         dtype: EmbeddingDType | str = EmbeddingDType.FLOAT32,
         source: Artifact | bytes | None = None,
         archive_id: str = DEFAULT_ARCHIVE_ID,
+        object_id: str | None = None,
+        object_kind: str | None = None,
     ) -> Self:
         """Собрать EmbeddingRef из ArtifactRef без чтения bytes."""
         if not isinstance(reference, ArtifactRef):
@@ -306,6 +332,8 @@ class EmbeddingRef:
             producer=resolved_producer,
             created_at=resolved_created,
             archive_id=archive_id,
+            object_id=object_id,
+            object_kind=object_kind,
         )
 
 
@@ -323,6 +351,7 @@ __all__ = [
     "source_hash_from_artifact",
     "source_hash_of",
     "validate_model_key",
+    "validate_object_binding",
     "validate_producer",
     "validate_source_hash",
 ]

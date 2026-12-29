@@ -28,6 +28,8 @@ def ref(
     model_key: str = "clip@1",
     dimension: int = 2,
     source_hash: str | None = None,
+    object_id: str | None = None,
+    object_kind: str | None = None,
 ) -> EmbeddingRef:
     return EmbeddingRef(
         content_hash=hashlib.sha256(name.encode()).hexdigest(),
@@ -39,6 +41,8 @@ def ref(
         producer="test",
         created_at=NOW,
         archive_id=archive_id,
+        object_id=object_id,
+        object_kind=object_kind,
     )
 
 
@@ -255,3 +259,68 @@ def test_corrupt_rows_fail_closed(tmp_path: Path) -> None:
         metadata.close()
         with pytest.raises(ValueError):
             index.list_refs()
+
+
+def test_object_binding_persists_reopen_and_filters(tmp_path: Path) -> None:
+    path = tmp_path / "object.sqlite"
+    bound = ref("bound", object_id="e-1", object_kind="document")
+    unbound = ref("unbound")
+    with SqliteVectorIndex(path) as index:
+        index.upsert(bound, (1.0, 0.0))
+        index.upsert(unbound, (0.8, 0.6))
+        hits = index.search(
+            [1.0, 0.0], "clip@1", filters=lambda item: item.object_kind == "document"
+        )
+        assert len(hits) == 1
+        assert hits[0].object_id == "e-1"
+        assert hits[0].ref.object_kind == "document"
+
+    with SqliteVectorIndex(path) as reopened:
+        hits = reopened.search([1.0, 0.0], "clip@1")
+        assert [(hit.object_id, hit.object_kind) for hit in hits] == [
+            ("e-1", "document"),
+            (None, None),
+        ]
+        refs = {item.content_hash: item for item in reopened.list_refs()}
+        assert refs[bound.content_hash] == bound
+        assert refs[unbound.content_hash] == unbound
+        filtered = reopened.search(
+            [1.0, 0.0], "clip@1", filters=lambda item: item.object_id == "e-1"
+        )
+        assert [hit.ref for hit in filtered] == [bound]
+
+
+def test_old_entries_table_migrates_object_columns(tmp_path: Path) -> None:
+    path = tmp_path / "old.sqlite"
+    conn = sqlite3.connect(path)
+    conn.execute(
+        "CREATE TABLE entries ("
+        "archive_id TEXT NOT NULL, model_key TEXT NOT NULL, content_hash TEXT NOT NULL, "
+        "source_hash TEXT NOT NULL, dimension INTEGER NOT NULL, dtype TEXT NOT NULL, "
+        "normalized INTEGER NOT NULL, producer TEXT NOT NULL, created_at TEXT NOT NULL, "
+        "vector BLOB NOT NULL, PRIMARY KEY (archive_id, model_key, content_hash))"
+    )
+    conn.execute(
+        "INSERT INTO entries VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+        (
+            "legacy",
+            "clip@1",
+            hashlib.sha256(b"old").hexdigest(),
+            hashlib.sha256(b"src-old").hexdigest(),
+            2,
+            "float32",
+            0,
+            "test",
+            NOW.isoformat(),
+            __import__("struct").pack("<2f", 1.0, 0.0),
+        ),
+    )
+    conn.commit()
+    conn.close()
+
+    with SqliteVectorIndex(path) as index:
+        refs = index.list_refs()
+        assert len(refs) == 1
+        assert refs[0].object_id is None
+        assert refs[0].object_kind is None
+        assert index.search([1.0, 0.0], "clip@1")[0].ref == refs[0]

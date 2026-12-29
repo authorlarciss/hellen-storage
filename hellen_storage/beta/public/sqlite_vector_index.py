@@ -35,7 +35,7 @@ from hellen_storage.psi.contracts.alpha import (
 _TS_FORMAT = "float32"
 _ENTRIES_COLUMNS = (
     "archive_id, model_key, content_hash, source_hash, dimension, dtype, "
-    "normalized, producer, created_at, vector"
+    "normalized, producer, created_at, vector, object_id, object_kind"
 )
 
 
@@ -66,8 +66,16 @@ class SqliteVectorIndex(IVectorIndex):
                 "producer TEXT NOT NULL, "
                 "created_at TEXT NOT NULL, "
                 "vector BLOB NOT NULL, "
+                "object_id TEXT, "
+                "object_kind TEXT, "
                 "PRIMARY KEY (archive_id, model_key, content_hash))"
             )
+        columns = {
+            str(row[1]) for row in self._conn.execute("PRAGMA table_info(entries)").fetchall()
+        }
+        for missing in ("object_id", "object_kind"):
+            if missing not in columns:
+                self._conn.execute(f"ALTER TABLE entries ADD COLUMN {missing} TEXT")
 
     def close(self) -> None:
         self._conn.close()
@@ -134,6 +142,8 @@ class SqliteVectorIndex(IVectorIndex):
                 producer=str(row[7]),
                 created_at=datetime.fromisoformat(str(row[8])),
                 archive_id=archive_id,
+                object_id=None if row[10] is None else str(row[10]),
+                object_kind=None if row[11] is None else str(row[11]),
             )
             if str(ref.dtype) == "sparse":
                 raise ValueError("sparse rows are not supported by sqlite dense index")
@@ -200,13 +210,14 @@ class SqliteVectorIndex(IVectorIndex):
             self._conn.execute(
                 "INSERT INTO entries ("
                 "archive_id, model_key, content_hash, source_hash, dimension, dtype, "
-                "normalized, producer, created_at, vector"
-                ") VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?) "
+                "normalized, producer, created_at, vector, object_id, object_kind"
+                ") VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) "
                 "ON CONFLICT(archive_id, model_key, content_hash) DO UPDATE SET "
                 "source_hash = excluded.source_hash, dimension = excluded.dimension, "
                 "dtype = excluded.dtype, normalized = excluded.normalized, "
                 "producer = excluded.producer, created_at = excluded.created_at, "
-                "vector = excluded.vector",
+                "vector = excluded.vector, object_id = excluded.object_id, "
+                "object_kind = excluded.object_kind",
                 (
                     archive_id,
                     model_key,
@@ -218,6 +229,8 @@ class SqliteVectorIndex(IVectorIndex):
                     ref.producer,
                     ref.created_at.isoformat(),
                     packed,
+                    ref.object_id,
+                    ref.object_kind,
                 ),
             )
 
@@ -399,8 +412,8 @@ class SqliteVectorIndex(IVectorIndex):
             self._conn.executemany(
                 "INSERT INTO entries ("
                 "archive_id, model_key, content_hash, source_hash, dimension, dtype, "
-                "normalized, producer, created_at, vector"
-                ") VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                "normalized, producer, created_at, vector, object_id, object_kind"
+                ") VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
                 [
                     (
                         ref.archive_id,
@@ -413,6 +426,8 @@ class SqliteVectorIndex(IVectorIndex):
                         ref.producer,
                         ref.created_at.isoformat(),
                         packed,
+                        ref.object_id,
+                        ref.object_kind,
                     )
                     for ref, packed in pending.values()
                 ],

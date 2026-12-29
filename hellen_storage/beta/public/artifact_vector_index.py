@@ -80,6 +80,8 @@ class _ArtifactCandidate:
     archive_id: str
     reference: ArtifactRef
     derived_by: Derivation | None
+    object_id: str | None = None
+    object_kind: str | None = None
 
 
 def _is_embedding_media_type(media_type: str) -> bool:
@@ -213,6 +215,8 @@ class ArtifactVectorIndexBuilder:
                         source_hash=self._source_hashes.get(artifact_ref.content_hash),
                         dtype=EmbeddingDType.FLOAT32,
                         archive_id=candidate.archive_id,
+                        object_id=candidate.object_id,
+                        object_kind=candidate.object_kind,
                     )
                     vector = decode_embedding(artifact.data)
                 except (TypeError, ValueError) as error:
@@ -264,17 +268,22 @@ class ArtifactVectorIndexBuilder:
 
     async def _collect_entity_refs(
         self, archive_id: str | None
-    ) -> dict[str, tuple[tuple[str, ArtifactRef], ...]]:
-        """Найти embedding ArtifactRef'ы с ролью в archive scope."""
+    ) -> dict[str, tuple[tuple[str, str, str, ArtifactRef], ...]]:
+        """Найти embedding ArtifactRef'ы с ролью и object metadata в archive scope."""
         entities = await self._storage.list_entities(archive_id=archive_id)
-        by_hash: dict[str, list[tuple[str, ArtifactRef]]] = {}
+        by_hash: dict[str, list[tuple[str, str, str, ArtifactRef]]] = {}
         for entity in entities:
             for role, reference in entity.artifacts.items():
                 if not _is_embedding_role(role):
                     continue
                 if not _is_embedding_media_type(reference.media_type):
                     continue
-                item = (entity.archive_id, reference)
+                item = (
+                    entity.archive_id,
+                    str(entity.id),
+                    str(entity.kind),
+                    reference,
+                )
                 bucket = by_hash.setdefault(reference.content_hash, [])
                 if item not in bucket:
                     bucket.append(item)
@@ -283,16 +292,24 @@ class ArtifactVectorIndexBuilder:
     def _metadata_candidates(
         self,
         artifact_ref: ArtifactRef,
-        entity_refs: Mapping[str, tuple[tuple[str, ArtifactRef], ...]],
+        entity_refs: Mapping[str, tuple[tuple[str, str, str, ArtifactRef], ...]],
         archive_id: str | None,
     ) -> tuple[_ArtifactCandidate, ...]:
         candidates: list[_ArtifactCandidate] = []
         seen: set[tuple[object, ...]] = set()
 
-        def add(candidate_archive: str, reference: ArtifactRef) -> None:
+        def add(
+            candidate_archive: str,
+            reference: ArtifactRef,
+            *,
+            object_id: str | None = None,
+            object_kind: str | None = None,
+        ) -> None:
             derivation = reference.derived_by
             key = (
                 candidate_archive,
+                object_id,
+                object_kind,
                 reference.content_hash,
                 reference.media_type,
                 reference.size,
@@ -308,6 +325,8 @@ class ArtifactVectorIndexBuilder:
                     archive_id=candidate_archive,
                     reference=reference,
                     derived_by=derivation,
+                    object_id=object_id,
+                    object_kind=object_kind,
                 )
             )
 
@@ -316,11 +335,29 @@ class ArtifactVectorIndexBuilder:
                 archive_id if archive_id is not None else DEFAULT_ARCHIVE_ID,
                 artifact_ref,
             )
-        for candidate_archive, entity_ref in entity_refs.get(artifact_ref.content_hash, ()):
+        for candidate_archive, object_id, object_kind, entity_ref in entity_refs.get(
+            artifact_ref.content_hash, ()
+        ):
             if archive_id is not None and candidate_archive != archive_id:
                 continue
-            add(candidate_archive, entity_ref)
-        return tuple(candidates)
+            add(
+                candidate_archive,
+                entity_ref,
+                object_id=object_id,
+                object_kind=object_kind,
+            )
+        return tuple(
+            sorted(
+                candidates,
+                key=lambda item: (
+                    item.archive_id,
+                    item.object_id or "",
+                    item.object_kind or "",
+                    item.reference.content_hash,
+                    item.reference.size,
+                ),
+            )
+        )
 
 
 def _validate_error_mode(value: str) -> BuildErrorMode:

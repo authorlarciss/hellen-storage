@@ -49,6 +49,16 @@ class VectorHit[T]:
         return str(value)
 
     @property
+    def object_id(self) -> str | None:
+        value = getattr(self.ref, "object_id", None)
+        return None if value is None else str(value)
+
+    @property
+    def object_kind(self) -> str | None:
+        value = getattr(self.ref, "object_kind", None)
+        return None if value is None else str(value)
+
+    @property
     def model_key(self) -> str:
         value = getattr(self.ref, "model_key", "")
         return str(value)

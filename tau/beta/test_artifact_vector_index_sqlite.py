@@ -96,6 +96,8 @@ async def test_build_into_sqlite_persistence_reopen_and_archive_scope(tmp_path: 
     assert result.stats.count == 1
     assert result.stats.archives == ("legacy",)
     assert result.index.list_refs()[0].archive_id == "legacy"
+    assert result.index.list_refs()[0].object_id == "same"
+    assert result.index.list_refs()[0].object_kind == "edit"
     target.close()
 
     reopened: Any = SqliteVectorIndex(path)
@@ -103,6 +105,8 @@ async def test_build_into_sqlite_persistence_reopen_and_archive_scope(tmp_path: 
         refs = reopened.list_refs()
         assert [ref.archive_id for ref in refs] == ["legacy"]
         assert reopened.search([1.0, 0.0], "clip@1")[0].ref == refs[0]
+        assert refs[0].object_id == "same"
+        assert refs[0].object_kind == "edit"
         assert reopened.search([1.0, 0.0], "clip@1", archive_id="archive-a") == ()
     finally:
         reopened.close()

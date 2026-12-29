@@ -134,3 +134,35 @@ def test_model_and_dimension_isolation_preserved_in_archives() -> None:
     # Другой архив — отдельная partition; dimension может отличаться.
     index.upsert(ref("same", "archive-a", dimension=3), (1.0, 0.0, 0.0))
     assert index.stats(archive_id="archive-a").dimensions == (3,)
+
+
+def test_object_binding_preserved_and_filterable() -> None:
+    index = ExactVectorIndex()
+    bound = EmbeddingRef(
+        content_hash=hashlib.sha256(b"bound").hexdigest(),
+        model_key="clip@1",
+        dimension=2,
+        dtype="float32",
+        normalized=False,
+        source_hash=hashlib.sha256(b"src-bound").hexdigest(),
+        producer="test",
+        created_at=NOW,
+        archive_id="legacy",
+        object_id="e-1",
+        object_kind="document",
+    )
+    unbound = ref("unbound", "legacy")
+    index.upsert(bound, (1.0, 0.0))
+    index.upsert(unbound, (0.8, 0.6))
+
+    hits = index.search([1.0, 0.0], "clip@1", filters=lambda item: item.object_id == "e-1")
+    assert len(hits) == 1
+    assert hits[0].object_id == "e-1"
+    assert hits[0].object_kind == "document"
+    assert hits[0].ref.object_id == "e-1"
+    assert hits[0].ref.object_kind == "document"
+
+    all_hits = index.search([1.0, 0.0], "clip@1")
+    assert all_hits[0].object_id == "e-1"
+    assert all_hits[1].object_id is None
+    assert all_hits[1].object_kind is None

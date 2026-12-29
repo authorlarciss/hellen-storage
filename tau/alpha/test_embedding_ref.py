@@ -63,6 +63,8 @@ def test_embedding_ref_valid_and_utc() -> None:
     assert ref.producer == "clip"
     assert ref.created_at == NOW
     assert ref.archive_id == "legacy"
+    assert ref.object_id is None
+    assert ref.object_kind is None
 
 
 @pytest.mark.parametrize(
@@ -87,6 +89,10 @@ def test_embedding_ref_valid_and_utc() -> None:
         {"archive_id": ""},
         {"archive_id": "bad id"},
         {"archive_id": "архив"},
+        {"object_id": "e-1"},
+        {"object_kind": "document"},
+        {"object_id": "", "object_kind": "document"},
+        {"object_id": "e-1", "object_kind": " "},
     ],
 )
 def test_embedding_ref_rejects_invalid(kwargs: dict[str, object]) -> None:
@@ -148,6 +154,18 @@ def test_embedding_ref_from_artifact() -> None:
     assert ref.producer == "clip"
     assert ref.created_at == NOW
     assert ref.archive_id == "archive-a"
+    assert ref.object_id is None
+    assert ref.object_kind is None
+
+    bound = EmbeddingRef.from_artifact(
+        art,
+        deriv,
+        archive_id="archive-a",
+        object_id="e-1",
+        object_kind="document",
+    )
+    assert bound.object_id == "e-1"
+    assert bound.object_kind == "document"
 
     via_source = EmbeddingRef.from_artifact(art, deriv, source=source)
     assert via_source.source_hash == sha(source)
@@ -185,3 +203,13 @@ def test_embedding_ref_from_artifact_ref() -> None:
     assert ref.dimension == 3
     assert ref.created_at == NOW
     assert ref.archive_id == "archive-a"
+    assert ref.object_id is None
+    assert ref.object_kind is None
+    bound_ref = EmbeddingRef.from_artifact_ref(
+        artifact_ref,
+        archive_id="archive-a",
+        object_id="e-1",
+        object_kind="document",
+    )
+    assert bound_ref.object_id == "e-1"
+    assert bound_ref.object_kind == "document"
