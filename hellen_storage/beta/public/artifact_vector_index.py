@@ -25,6 +25,7 @@ from hellen_storage.psi.contracts.alpha import (
     EmbeddingDType,
     EmbeddingRef,
     IStorageEngine,
+    IVectorIndex,
     VectorIndexStats,
     model_key_from_derivation,
     validate_archive_id,
@@ -49,7 +50,7 @@ class VectorIndexBuildError(ValueError):
 class VectorIndexBuildResult:
     """Результат rebuild: index + наблюдаемая статистика/отчёт."""
 
-    index: ExactVectorIndex
+    index: IVectorIndex
     stats: VectorIndexStats
     archive_id: str | None = None
     scanned: int = 0
@@ -57,12 +58,12 @@ class VectorIndexBuildResult:
     skipped: tuple[str, ...] = ()
     warnings: tuple[str, ...] = ()
 
-    def __iter__(self) -> Iterator[ExactVectorIndex | VectorIndexStats]:
+    def __iter__(self) -> Iterator[IVectorIndex | VectorIndexStats]:
         """Поддержать `index, stats = result`."""
         yield self.index
         yield self.stats
 
-    def __getitem__(self, position: int) -> ExactVectorIndex | VectorIndexStats:
+    def __getitem__(self, position: int) -> IVectorIndex | VectorIndexStats:
         if position == 0:
             return self.index
         if position == 1:
@@ -94,7 +95,7 @@ def _is_embedding_role(role: str) -> bool:
 
 
 class ArtifactVectorIndexBuilder:
-    """Async builder ExactVectorIndex из embedding artifacts storage."""
+    """Async builder Exact/SQLite vector index из embedding artifacts storage."""
 
     def __init__(
         self,
@@ -118,7 +119,25 @@ class ArtifactVectorIndexBuilder:
         on_error: BuildErrorMode | None = None,
         archive_id: str | None | object = _UNSET_ARCHIVE,
     ) -> VectorIndexBuildResult:
-        """Просканировать artifacts выбранного archive scope и вернуть index + stats."""
+        """Просканировать artifacts и заполнить новый ExactVectorIndex."""
+        return await self.build_into(
+            ExactVectorIndex(),
+            model_key=model_key,
+            on_error=on_error,
+            archive_id=archive_id,
+        )
+
+    async def build_into(
+        self,
+        index: IVectorIndex,
+        *,
+        model_key: str | None = None,
+        on_error: BuildErrorMode | None = None,
+        archive_id: str | None | object = _UNSET_ARCHIVE,
+    ) -> VectorIndexBuildResult:
+        """Заполнить переданный index (Exact/SQLite) теми же entries/metadata."""
+        if not isinstance(index, IVectorIndex):
+            raise TypeError("index must implement IVectorIndex")
         actual_model = validate_model_key(model_key) if model_key is not None else self._model_key
         actual_on_error = _validate_error_mode(on_error) if on_error is not None else self._on_error
         if archive_id is _UNSET_ARCHIVE:
@@ -205,7 +224,6 @@ class ArtifactVectorIndexBuilder:
                     continue
                 entries.append((embedding_ref, vector))
 
-        index = ExactVectorIndex()
         try:
             index.rebuild(entries)
         except (TypeError, ValueError) as error:
@@ -219,6 +237,19 @@ class ArtifactVectorIndexBuilder:
             indexed=stats.count,
             skipped=tuple(skipped),
             warnings=tuple(warning_messages),
+        )
+
+    async def rebuild_into(
+        self,
+        index: IVectorIndex,
+        *,
+        model_key: str | None = None,
+        on_error: BuildErrorMode | None = None,
+        archive_id: str | None | object = _UNSET_ARCHIVE,
+    ) -> VectorIndexBuildResult:
+        """Алиас `build_into`."""
+        return await self.build_into(
+            index, model_key=model_key, on_error=on_error, archive_id=archive_id
         )
 
     async def rebuild(
