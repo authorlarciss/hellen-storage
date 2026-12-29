@@ -7,7 +7,7 @@ from pathlib import Path
 from hellen_axis.psi.contracts.alpha import StorageSchema
 
 from hellen_storage.delta.public.memory import MemoryStorage
-from hellen_storage.psi.contracts.alpha import IBlobStore, IStorageEngine
+from hellen_storage.psi.contracts.alpha import IBlobStore, IStorageEngine, IVectorIndex
 
 
 class StorageResolver:
@@ -46,6 +46,16 @@ class StorageResolver:
             max_total_size=max_total_size,
             max_blobs=max_blobs,
         )
+
+    def make_exact_vector_index(self) -> IVectorIndex:
+        from hellen_storage.psi.contracts.beta import ExactVectorIndex
+
+        return ExactVectorIndex()
+
+    def make_sqlite_vector_index(self, path: Path | str) -> IVectorIndex:
+        from hellen_storage.psi.contracts.beta import SqliteVectorIndex
+
+        return SqliteVectorIndex(path)
 
     def make_memory_blob_store(
         self,
