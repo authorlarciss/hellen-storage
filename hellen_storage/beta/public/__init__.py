@@ -17,7 +17,11 @@ from hellen_storage.beta.public.artifact_vector_index import (
     rebuild_vector_index_from_storage as rebuild_vector_index_from_storage,
 )
 from hellen_storage.beta.public.service import describe as describe
+from hellen_storage.beta.public.sqlite_fts_index import SqliteFtsIndex as SqliteFtsIndex
 from hellen_storage.beta.public.sqlite_vector_index import SqliteVectorIndex as SqliteVectorIndex
+from hellen_storage.beta.public.text_search_index import (
+    TextSearchIndexBuilder as TextSearchIndexBuilder,
+)
 from hellen_storage.beta.public.vector_index import ExactVectorIndex as ExactVectorIndex
 from hellen_storage.beta.public.vector_index import VectorFilter as VectorFilter
 from hellen_storage.beta.public.vector_index import VectorHit as VectorHit
@@ -35,5 +39,7 @@ __all__ = [
     "VectorHit",
     "VectorIndexStats",
     "SqliteVectorIndex",
+    "SqliteFtsIndex",
+    "TextSearchIndexBuilder",
     "describe",
 ]

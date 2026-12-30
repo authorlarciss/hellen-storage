@@ -27,6 +27,11 @@ from hellen_storage.alpha.public.storage import IProvider as IProvider
 from hellen_storage.alpha.public.storage import IReferenceIndex as IReferenceIndex
 from hellen_storage.alpha.public.storage import ISimilarityIndex as ISimilarityIndex
 from hellen_storage.alpha.public.storage import IStorageEngine as IStorageEngine
+from hellen_storage.alpha.public.text_search import ITextSearchIndex as ITextSearchIndex
+from hellen_storage.alpha.public.text_search import TextSearchHit as TextSearchHit
+from hellen_storage.alpha.public.text_search import TextSearchMode as TextSearchMode
+from hellen_storage.alpha.public.text_search import TextSearchQuery as TextSearchQuery
+from hellen_storage.alpha.public.text_search import TextSearchStats as TextSearchStats
 from hellen_storage.alpha.public.types import Identity as Identity
 from hellen_storage.alpha.public.vector_index import IVectorIndex as IVectorIndex
 from hellen_storage.alpha.public.vector_index import VectorFilter as VectorFilter
@@ -47,6 +52,11 @@ __all__ = [
     "IReferenceIndex",
     "ISimilarityIndex",
     "IStorageEngine",
+    "ITextSearchIndex",
+    "TextSearchHit",
+    "TextSearchMode",
+    "TextSearchQuery",
+    "TextSearchStats",
     "VectorFilter",
     "VectorHit",
     "VectorIndexStats",
