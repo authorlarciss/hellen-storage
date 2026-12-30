@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import sqlite3
+from dataclasses import replace
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
@@ -288,3 +289,15 @@ async def test_builder_from_memory_json_sqlite_searchable_axes_and_scope(
 
 def reopened_archive_ids(index: SqliteFtsIndex) -> tuple[str, ...]:
     return index.stats(archive_id=None).archives
+
+
+async def test_text_builder_excludes_tombstones(source_storage: Any, tmp_path: Path) -> None:
+    await source_storage.upsert(doc("live-text", title="visible fresh"))
+    tomb = replace(doc("dead-text", title="visible dead"), deleted_at=NOW)
+    assert await source_storage.upsert(tomb) == []
+    index = await TextSearchIndexBuilder(source_storage).build(tmp_path / "tomb.sqlite")
+    try:
+        assert [hit.entity_id for hit in index.search("visible")] == [EntityId("live-text")]
+        assert all(hit.entity_id != EntityId("dead-text") for hit in index.list())
+    finally:
+        index.close()

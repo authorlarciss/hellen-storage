@@ -61,7 +61,9 @@ class TextSearchIndexBuilder:
             index = SqliteFtsIndex(self._path)
         else:
             index = SqliteFtsIndex(":memory:")
-        entities = await self._storage.list_entities(archive_id=actual_archive)
+        entities = await self._storage.list_entities(
+            include_deleted=False, archive_id=actual_archive
+        )
         index.rebuild(entities, axes=search_axes)
         return index
 

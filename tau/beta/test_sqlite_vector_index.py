@@ -30,6 +30,7 @@ def ref(
     source_hash: str | None = None,
     object_id: str | None = None,
     object_kind: str | None = None,
+    provider_id: str | None = None,
 ) -> EmbeddingRef:
     return EmbeddingRef(
         content_hash=hashlib.sha256(name.encode()).hexdigest(),
@@ -43,6 +44,7 @@ def ref(
         archive_id=archive_id,
         object_id=object_id,
         object_kind=object_kind,
+        provider_id=provider_id,
     )
 
 

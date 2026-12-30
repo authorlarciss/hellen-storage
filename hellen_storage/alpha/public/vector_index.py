@@ -59,6 +59,11 @@ class VectorHit[T]:
         return None if value is None else str(value)
 
     @property
+    def provider_id(self) -> str | None:
+        value = getattr(self.ref, "provider_id", None)
+        return None if value is None else str(value)
+
+    @property
     def model_key(self) -> str:
         value = getattr(self.ref, "model_key", "")
         return str(value)
@@ -91,6 +96,7 @@ class VectorIndexStats:
     model_keys: tuple[str, ...] = ()
     dimensions: tuple[int, ...] = ()
     archives: tuple[str, ...] = ()
+    providers: tuple[str, ...] = ()
 
     @property
     def entries(self) -> int:
@@ -108,6 +114,14 @@ class VectorIndexStats:
     def archive_count(self) -> int:
         return len(self.archives)
 
+    @property
+    def provider_ids(self) -> tuple[str, ...]:
+        return self.providers
+
+    @property
+    def provider_count(self) -> int:
+        return len(self.providers)
+
 
 class IVectorIndex(ABC):
     """Порт векторного индекса: sync, model-partitioned, top-k."""
@@ -121,6 +135,7 @@ class IVectorIndex(ABC):
         key: str | EmbeddingRef,
         model_key: str | None = None,
         archive_id: str | None = None,
+        provider_id: str | None = None,
     ) -> bool: ...
 
     @abstractmethod
@@ -128,6 +143,7 @@ class IVectorIndex(ABC):
         self,
         model_key: str | None = None,
         archive_id: str | None = DEFAULT_ARCHIVE_ID,
+        provider_id: str | None = None,
     ) -> None: ...
 
     @abstractmethod
@@ -139,6 +155,7 @@ class IVectorIndex(ABC):
         filters: VectorFilter | None = None,
         min_score: float | None = None,
         archive_id: str | None = DEFAULT_ARCHIVE_ID,
+        provider_id: str | None = None,
     ) -> tuple[VectorHit[EmbeddingRef], ...]: ...
 
     @abstractmethod
@@ -156,7 +173,9 @@ class IVectorIndex(ABC):
 
     @abstractmethod
     def list_refs(
-        self, archive_id: str | None = DEFAULT_ARCHIVE_ID
+        self,
+        archive_id: str | None = DEFAULT_ARCHIVE_ID,
+        provider_id: str | None = None,
     ) -> tuple[EmbeddingRef, ...]: ...
 
     @abstractmethod

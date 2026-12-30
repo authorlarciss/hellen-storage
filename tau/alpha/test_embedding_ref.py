@@ -93,6 +93,9 @@ def test_embedding_ref_valid_and_utc() -> None:
         {"object_kind": "document"},
         {"object_id": "", "object_kind": "document"},
         {"object_id": "e-1", "object_kind": " "},
+        {"provider_id": ""},
+        {"provider_id": " provider "},
+        {"provider_id": "provider a"},
     ],
 )
 def test_embedding_ref_rejects_invalid(kwargs: dict[str, object]) -> None:
@@ -163,9 +166,11 @@ def test_embedding_ref_from_artifact() -> None:
         archive_id="archive-a",
         object_id="e-1",
         object_kind="document",
+        provider_id="provider-a",
     )
     assert bound.object_id == "e-1"
     assert bound.object_kind == "document"
+    assert bound.provider_id == "provider-a"
 
     via_source = EmbeddingRef.from_artifact(art, deriv, source=source)
     assert via_source.source_hash == sha(source)
@@ -210,6 +215,8 @@ def test_embedding_ref_from_artifact_ref() -> None:
         archive_id="archive-a",
         object_id="e-1",
         object_kind="document",
+        provider_id="provider-a",
     )
     assert bound_ref.object_id == "e-1"
     assert bound_ref.object_kind == "document"
+    assert bound_ref.provider_id == "provider-a"

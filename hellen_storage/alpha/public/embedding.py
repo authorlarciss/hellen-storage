@@ -77,6 +77,11 @@ def validate_producer(value: str) -> str:
     return _validate_non_empty(value, "producer")
 
 
+def validate_provider_id(value: str) -> str:
+    """Проверить id embedding provider (trimmed non-empty, без whitespace/control)."""
+    return _validate_non_empty(value, "provider_id")
+
+
 def validate_object_binding(
     object_id: str | None, object_kind: str | None
 ) -> tuple[str | None, str | None]:
@@ -186,9 +191,12 @@ class EmbeddingRef:
     archive_id: str = DEFAULT_ARCHIVE_ID
     object_id: str | None = None
     object_kind: str | None = None
+    provider_id: str | None = None
 
     def __post_init__(self) -> None:
         object.__setattr__(self, "archive_id", validate_archive_id(self.archive_id))
+        if self.provider_id is not None:
+            object.__setattr__(self, "provider_id", validate_provider_id(self.provider_id))
         bound_id, bound_kind = validate_object_binding(self.object_id, self.object_kind)
         object.__setattr__(self, "object_id", bound_id)
         object.__setattr__(self, "object_kind", bound_kind)
@@ -231,6 +239,7 @@ class EmbeddingRef:
         archive_id: str = DEFAULT_ARCHIVE_ID,
         object_id: str | None = None,
         object_kind: str | None = None,
+        provider_id: str | None = None,
     ) -> Self:
         """Собрать EmbeddingRef из embedding Artifact и Derivation.
 
@@ -274,6 +283,7 @@ class EmbeddingRef:
             archive_id=archive_id,
             object_id=object_id,
             object_kind=object_kind,
+            provider_id=provider_id,
         )
 
     @classmethod
@@ -292,6 +302,7 @@ class EmbeddingRef:
         archive_id: str = DEFAULT_ARCHIVE_ID,
         object_id: str | None = None,
         object_kind: str | None = None,
+        provider_id: str | None = None,
     ) -> Self:
         """Собрать EmbeddingRef из ArtifactRef без чтения bytes."""
         if not isinstance(reference, ArtifactRef):
@@ -334,6 +345,7 @@ class EmbeddingRef:
             archive_id=archive_id,
             object_id=object_id,
             object_kind=object_kind,
+            provider_id=provider_id,
         )
 
 
@@ -353,5 +365,6 @@ __all__ = [
     "validate_model_key",
     "validate_object_binding",
     "validate_producer",
+    "validate_provider_id",
     "validate_source_hash",
 ]

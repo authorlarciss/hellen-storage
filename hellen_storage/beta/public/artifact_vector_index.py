@@ -30,6 +30,7 @@ from hellen_storage.psi.contracts.alpha import (
     model_key_from_derivation,
     validate_archive_id,
     validate_model_key,
+    validate_provider_id,
 )
 from hellen_storage.psi.contracts.iota import (
     EMBEDDING_MEDIA_TYPE,
@@ -40,6 +41,7 @@ from hellen_storage.psi.contracts.iota import (
 BuildErrorMode = Literal["raise", "skip"]
 _EMBEDDING_MEDIA_PREFIX = "application/vnd.hellen.axis.embedding+"
 _UNSET_ARCHIVE = object()
+_UNSET_PROVIDER = object()
 
 
 class VectorIndexBuildError(ValueError):
@@ -107,12 +109,14 @@ class ArtifactVectorIndexBuilder:
         archive_id: str | None = DEFAULT_ARCHIVE_ID,
         on_error: BuildErrorMode = "raise",
         source_hashes: Mapping[str, str] | None = None,
+        provider_id: str | None = None,
     ) -> None:
         self._storage = storage
         self._model_key = validate_model_key(model_key) if model_key is not None else None
         self._archive_id = validate_archive_id(archive_id) if archive_id is not None else None
         self._on_error = _validate_error_mode(on_error)
         self._source_hashes = dict(source_hashes) if source_hashes is not None else {}
+        self._provider_id = validate_provider_id(provider_id) if provider_id is not None else None
 
     async def build(
         self,
@@ -120,13 +124,19 @@ class ArtifactVectorIndexBuilder:
         model_key: str | None = None,
         on_error: BuildErrorMode | None = None,
         archive_id: str | None | object = _UNSET_ARCHIVE,
+        provider_id: str | None | object = _UNSET_PROVIDER,
     ) -> VectorIndexBuildResult:
-        """Просканировать artifacts и заполнить новый ExactVectorIndex."""
+        """Просканировать artifacts и заполнить новый ExactVectorIndex.
+
+        Provider policy: явный `provider_id` (вызов/конструктор) побеждает,
+        иначе используется `derivation.plugin`; без derivation — `None`.
+        """
         return await self.build_into(
             ExactVectorIndex(),
             model_key=model_key,
             on_error=on_error,
             archive_id=archive_id,
+            provider_id=provider_id,
         )
 
     async def build_into(
@@ -136,6 +146,7 @@ class ArtifactVectorIndexBuilder:
         model_key: str | None = None,
         on_error: BuildErrorMode | None = None,
         archive_id: str | None | object = _UNSET_ARCHIVE,
+        provider_id: str | None | object = _UNSET_PROVIDER,
     ) -> VectorIndexBuildResult:
         """Заполнить переданный index (Exact/SQLite) теми же entries/metadata."""
         if not isinstance(index, IVectorIndex):
@@ -150,6 +161,14 @@ class ArtifactVectorIndexBuilder:
             actual_archive = validate_archive_id(archive_id)
         else:
             raise TypeError("archive_id must be a string or None")
+        if provider_id is _UNSET_PROVIDER:
+            actual_provider = self._provider_id
+        elif provider_id is None:
+            actual_provider = None
+        elif isinstance(provider_id, str):
+            actual_provider = validate_provider_id(provider_id)
+        else:
+            raise TypeError("provider_id must be a string or None")
 
         artifacts = await self._storage.list_artifacts()
         entity_refs = await self._collect_entity_refs(actual_archive)
@@ -180,10 +199,8 @@ class ArtifactVectorIndexBuilder:
 
             candidates = self._metadata_candidates(artifact_ref, entity_refs, actual_archive)
             if not candidates:
-                handle_error(
-                    artifact_ref.content_hash,
-                    "embedding artifact has no derivation/model_key metadata",
-                )
+                # Нет visible entity/derivation в scope (tombstone/другой архив).
+                skipped.append(artifact_ref.content_hash)
                 continue
 
             artifact = await self._storage.get_artifact(artifact_ref.content_hash)
@@ -209,6 +226,15 @@ class ArtifactVectorIndexBuilder:
                     skipped.append(artifact_ref.content_hash)
                     continue
                 try:
+                    resolved_provider = (
+                        actual_provider
+                        if actual_provider is not None
+                        else (
+                            candidate.derived_by.plugin
+                            if candidate.derived_by is not None
+                            else None
+                        )
+                    )
                     embedding_ref = EmbeddingRef.from_artifact(
                         artifact,
                         candidate.derived_by,
@@ -217,6 +243,7 @@ class ArtifactVectorIndexBuilder:
                         archive_id=candidate.archive_id,
                         object_id=candidate.object_id,
                         object_kind=candidate.object_kind,
+                        provider_id=resolved_provider,
                     )
                     vector = decode_embedding(artifact.data)
                 except (TypeError, ValueError) as error:
@@ -250,10 +277,15 @@ class ArtifactVectorIndexBuilder:
         model_key: str | None = None,
         on_error: BuildErrorMode | None = None,
         archive_id: str | None | object = _UNSET_ARCHIVE,
+        provider_id: str | None | object = _UNSET_PROVIDER,
     ) -> VectorIndexBuildResult:
         """Алиас `build_into`."""
         return await self.build_into(
-            index, model_key=model_key, on_error=on_error, archive_id=archive_id
+            index,
+            model_key=model_key,
+            on_error=on_error,
+            archive_id=archive_id,
+            provider_id=provider_id,
         )
 
     async def rebuild(
@@ -262,15 +294,21 @@ class ArtifactVectorIndexBuilder:
         model_key: str | None = None,
         on_error: BuildErrorMode | None = None,
         archive_id: str | None | object = _UNSET_ARCHIVE,
+        provider_id: str | None | object = _UNSET_PROVIDER,
     ) -> VectorIndexBuildResult:
         """Алиас `build()` для вызывающих, которым важен rebuild."""
-        return await self.build(model_key=model_key, on_error=on_error, archive_id=archive_id)
+        return await self.build(
+            model_key=model_key,
+            on_error=on_error,
+            archive_id=archive_id,
+            provider_id=provider_id,
+        )
 
     async def _collect_entity_refs(
         self, archive_id: str | None
     ) -> dict[str, tuple[tuple[str, str, str, ArtifactRef], ...]]:
         """Найти embedding ArtifactRef'ы с ролью и object metadata в archive scope."""
-        entities = await self._storage.list_entities(archive_id=archive_id)
+        entities = await self._storage.list_entities(include_deleted=False, archive_id=archive_id)
         by_hash: dict[str, list[tuple[str, str, str, ArtifactRef]]] = {}
         for entity in entities:
             for role, reference in entity.artifacts.items():
@@ -375,6 +413,7 @@ async def rebuild_vector_index_from_storage(
     archive_id: str | None = DEFAULT_ARCHIVE_ID,
     on_error: BuildErrorMode = "raise",
     source_hashes: Mapping[str, str] | None = None,
+    provider_id: str | None = None,
 ) -> VectorIndexBuildResult:
     """Async helper: пересобрать ExactVectorIndex из artifacts storage."""
     return await ArtifactVectorIndexBuilder(
@@ -383,6 +422,7 @@ async def rebuild_vector_index_from_storage(
         archive_id=archive_id,
         on_error=on_error,
         source_hashes=source_hashes,
+        provider_id=provider_id,
     ).build()
 
 
