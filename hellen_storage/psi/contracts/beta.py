@@ -3,6 +3,8 @@
 from hellen_storage.beta.public import ArtifactVectorIndexBuilder as ArtifactVectorIndexBuilder
 from hellen_storage.beta.public import BuildErrorMode as BuildErrorMode
 from hellen_storage.beta.public import ExactVectorIndex as ExactVectorIndex
+from hellen_storage.beta.public import HnswUnavailableError as HnswUnavailableError
+from hellen_storage.beta.public import HnswVectorIndex as HnswVectorIndex
 from hellen_storage.beta.public import SqliteFtsIndex as SqliteFtsIndex
 from hellen_storage.beta.public import SqliteVectorIndex as SqliteVectorIndex
 from hellen_storage.beta.public import TextSearchIndexBuilder as TextSearchIndexBuilder

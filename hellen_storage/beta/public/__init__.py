@@ -16,6 +16,10 @@ from hellen_storage.beta.public.artifact_vector_index import (
 from hellen_storage.beta.public.artifact_vector_index import (
     rebuild_vector_index_from_storage as rebuild_vector_index_from_storage,
 )
+from hellen_storage.beta.public.hnsw_vector_index import (
+    HnswUnavailableError as HnswUnavailableError,
+)
+from hellen_storage.beta.public.hnsw_vector_index import HnswVectorIndex as HnswVectorIndex
 from hellen_storage.beta.public.service import describe as describe
 from hellen_storage.beta.public.sqlite_fts_index import SqliteFtsIndex as SqliteFtsIndex
 from hellen_storage.beta.public.sqlite_vector_index import SqliteVectorIndex as SqliteVectorIndex
@@ -40,6 +44,8 @@ __all__ = [
     "VectorIndexStats",
     "SqliteVectorIndex",
     "SqliteFtsIndex",
+    "HnswVectorIndex",
+    "HnswUnavailableError",
     "TextSearchIndexBuilder",
     "describe",
 ]
