@@ -292,10 +292,21 @@ def test_partitions_dimension_provider_clear_delete_and_rebuild(tmp_path: Path) 
 
 @pytest.mark.skipif(not HnswVectorIndex.is_available(), reason="hnswlib not installed")
 def test_real_hnswlib_smoke(tmp_path: Path) -> None:
-    a = ref("real-a")
-    b = ref("real-b")
-    with HnswVectorIndex(tmp_path / "real") as index:
+    path = tmp_path / "real"
+    a = ref("real-a", provider_id="p1", object_id="oa", object_kind="doc")
+    b = ref("real-b", provider_id="p1")
+    with HnswVectorIndex(path) as index:
         index.upsert(a, (1.0, 0.0))
         index.upsert(b, (0.0, 1.0))
-        hits = index.search([1.0, 0.0], "clip@1")
+        hits = index.search([1.0, 0.0], "clip@1", provider_id="p1")
         assert [hit.ref for hit in hits] == [a, b]
+        assert hits[0].object_id == "oa"
+        assert index.delete(a) is True
+        assert index.search([1.0, 0.0], "clip@1", provider_id="p1")[0].ref == b
+        assert index.stats().count == 1
+
+    with HnswVectorIndex(path) as reopened:
+        refs = reopened.list_refs()
+        assert len(refs) == 1 and refs[0].content_hash == b.content_hash
+        assert reopened.search([0.0, 1.0], "clip@1", provider_id="p1")[0].ref == b
+        assert reopened.search([1.0, 0.0], "clip@1", provider_id="p1")[0].ref == b

@@ -314,6 +314,29 @@ class HnswVectorIndex(IVectorIndex):
         except Exception as error:  # optional backend errors fail closed
             raise ValueError(f"cannot persist hnsw partition {part.key}: {error}") from error
 
+    @staticmethod
+    def _normalize_labels(raw: Any) -> list[int]:
+        """Привести labels из hnswlib/fake к list[int] без bool-проверок ndarray."""
+        if raw is None:
+            return []
+        if hasattr(raw, "tolist"):
+            raw = raw.tolist()
+        elif not isinstance(raw, (list, tuple)):
+            try:
+                raw = list(raw)
+            except TypeError as error:
+                raise ValueError(f"corrupt hnsw query labels: {error}") from error
+        if not isinstance(raw, (list, tuple)):
+            raise ValueError("corrupt hnsw query labels: expected sequence")
+        if len(raw) == 0:
+            return []
+        first = raw[0]
+        row = first if isinstance(first, (list, tuple)) else raw
+        try:
+            return [int(label) for label in row]
+        except (TypeError, ValueError) as error:
+            raise ValueError(f"corrupt hnsw query labels: {error}") from error
+
     def _query_labels(self, part: _Partition, query: Sequence[float], k: int) -> list[int]:
         if not part.entry_keys:
             return []
@@ -327,15 +350,7 @@ class HnswVectorIndex(IVectorIndex):
             labels, _distances = part.index.knn_query([list(query)], request_k)
         except Exception as error:
             raise ValueError(f"hnsw search failed for partition {part.key}: {error}") from error
-        if labels is None:
-            return []
-        try:
-            result = (
-                list(labels[0]) if labels and isinstance(labels[0], (list, tuple)) else list(labels)
-            )
-        except TypeError as error:
-            raise ValueError(f"corrupt hnsw query result: {error}") from error
-        return [int(label) for label in result]
+        return self._normalize_labels(labels)
 
     def _search_partition(
         self,
